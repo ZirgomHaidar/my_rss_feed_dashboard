@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# Next.js
+.next/
+out/
+
+# Local env
+.env
+.env*.local
+
+# Generated feed artifacts (built by GitHub Actions or local scripts/build_feed.py)
+public/feed.xml
+public/atom.xml
+public/index.html
+
+# OS
+.DS_Store
