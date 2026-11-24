@@ -1,0 +1,5 @@
+feedparser>=6.0.11
+feedgen>=1.0.0
+requests>=2.32.0
+pyyaml>=6.0.2
+beautifulsoup4>=4.12.3

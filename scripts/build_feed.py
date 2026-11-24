@@ -1,0 +1,197 @@
+"""Build the combined universal RSS & Atom feeds from feeds.yaml."""
+
+import calendar
+import html
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urljoin
+
+import feedparser
+import requests
+import yaml
+from bs4 import BeautifulSoup
+from feedgen.feed import FeedGenerator
+
+HEADERS = {
+    "User-Agent": "UniversalRSSAggregator/1.0 (+https://github.com)"
+}
+TIMEOUT_SECONDS = 20
+ROOT_DIR = Path(__file__).resolve().parent.parent
+FEEDS_PATH = ROOT_DIR / "feeds.yaml"
+PUBLIC_DIR = ROOT_DIR / "public"
+
+
+def parse_entry_date(entry) -> datetime:
+    parsed = entry.get("published_parsed") or entry.get("updated_parsed")
+    if parsed:
+        return datetime.fromtimestamp(calendar.timegm(parsed), tz=timezone.utc)
+    return datetime.now(timezone.utc)
+
+
+def extract_summary(entry) -> str:
+    if entry.get("summary"):
+        return str(entry["summary"])
+    content = entry.get("content")
+    if isinstance(content, list) and content:
+        return str(content[0].get("value", ""))
+    return str(entry.get("description", "") or "")
+
+
+def fetch_rss_entries(feed: dict) -> list[dict]:
+    url = feed["url"]
+    source_name = feed["name"]
+    category = feed.get("category", "website")
+
+    resp = requests.get(url, headers=HEADERS, timeout=TIMEOUT_SECONDS)
+    resp.raise_for_status()
+    parsed = feedparser.parse(resp.content)
+
+    items = []
+    for entry in parsed.entries:
+        link = (entry.get("link") or "").strip()
+        raw_title = html.unescape((entry.get("title") or "Untitled").strip())
+        guid = (entry.get("id") or link or f"{source_name}:{raw_title}").strip()
+        items.append(
+            {
+                "id": guid,
+                "source": source_name,
+                "category": category,
+                "title": f"[{source_name}] {raw_title}",
+                "link": link,
+                "summary": extract_summary(entry),
+                "published": parse_entry_date(entry),
+            }
+        )
+    return items
+
+
+def fetch_scraped_entries(feed: dict) -> list[dict]:
+    url = feed["url"]
+    source_name = feed["name"]
+    category = feed.get("category", "website")
+
+    resp = requests.get(url, headers=HEADERS, timeout=TIMEOUT_SECONDS)
+    resp.raise_for_status()
+
+    soup = BeautifulSoup(resp.text, "html.parser")
+    items = []
+    now = datetime.now(timezone.utc)
+
+    item_selector = feed.get("item_selector", "").strip()
+    title_selector = feed.get("title_selector", "").strip()
+    link_selector = feed.get("link_selector", "").strip()
+    if not (item_selector and title_selector and link_selector):
+        raise ValueError("Scrape feed missing item_selector, title_selector, or link_selector")
+
+    for block in soup.select(item_selector)[:25]:
+        title_el = block.select_one(title_selector)
+        link_el = block.select_one(link_selector) if link_selector != ":self" else block
+        if not title_el or not link_el or not link_el.get("href"):
+            continue
+
+        title = title_el.get_text(" ", strip=True)
+        link = urljoin(url, str(link_el["href"]).strip())
+        items.append(
+            {
+                "id": link,
+                "source": source_name,
+                "category": category,
+                "title": f"[{source_name}] {title}",
+                "link": link,
+                "summary": f"From {source_name}: {link}",
+                "published": now,
+            }
+        )
+    return items
+
+
+def main() -> None:
+    config = yaml.safe_load(FEEDS_PATH.read_text(encoding="utf-8"))
+    site_url = os.environ.get("SITE_URL", "http://localhost:3000").rstrip("/")
+    max_items = int(config.get("max_items", 150))
+
+    all_items: list[dict] = []
+    for feed in config.get("feeds", []):
+        if not feed.get("enabled", True):
+            continue
+
+        name = feed.get("name", feed.get("url", "Unknown"))
+        try:
+            if feed.get("type", "rss") == "scrape":
+                entries = fetch_scraped_entries(feed)
+            else:
+                entries = fetch_rss_entries(feed)
+            print(f"OK   {name}: {len(entries)} items")
+            all_items.extend(entries)
+        except Exception as exc:
+            print(f"WARN {name} ({feed.get('url')}): {exc}")
+
+    seen: set[str] = set()
+    unique_items: list[dict] = []
+    for item in sorted(all_items, key=lambda x: x["published"], reverse=True):
+        if item["id"] in seen:
+            continue
+        seen.add(item["id"])
+        unique_items.append(item)
+        if len(unique_items) >= max_items:
+            break
+
+    fg = FeedGenerator()
+    fg.id(f"{site_url}/feed.xml")
+    fg.title(config.get("title", "Universal RSS Feed"))
+    fg.description(config.get("description", "Aggregated RSS feed"))
+    fg.link(href=site_url, rel="alternate")
+    fg.link(href=f"{site_url}/feed.xml", rel="self")
+    fg.language("en")
+    fg.lastBuildDate(datetime.now(timezone.utc))
+
+    for item in unique_items:
+        fe = fg.add_entry()
+        fe.id(item["id"])
+        fe.title(item["title"])
+        if item["link"].startswith(("http://", "https://")):
+            fe.link(href=item["link"])
+        fe.published(item["published"])
+        fe.updated(item["published"])
+        fe.description(item["summary"])
+        fe.category({"term": item["category"]})
+        fe.category({"term": f"source:{item['source']}"})
+
+    PUBLIC_DIR.mkdir(parents=True, exist_ok=True)
+    fg.rss_file(str(PUBLIC_DIR / "feed.xml"), pretty=True)
+    fg.atom_file(str(PUBLIC_DIR / "atom.xml"), pretty=True)
+
+    title_escaped = html.escape(str(config.get("title", "Universal RSS Feed")))
+    built_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    (PUBLIC_DIR / "index.html").write_text(
+        f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{title_escaped}</title>
+  <style>
+    body {{ font-family: system-ui, sans-serif; max-width: 640px; margin: 4rem auto; padding: 0 1rem; color: #111; }}
+    a {{ color: #2563eb; }}
+    code {{ background: #f3f4f6; padding: 0.2rem 0.4rem; border-radius: 4px; }}
+  </style>
+</head>
+<body>
+  <h1>{title_escaped}</h1>
+  <p>Universal feed containing <strong>{len(unique_items)}</strong> items.</p>
+  <ul>
+    <li><a href="./feed.xml">RSS 2.0 (<code>feed.xml</code>)</a></li>
+    <li><a href="./atom.xml">Atom (<code>atom.xml</code>)</a></li>
+  </ul>
+  <p><small>Last built: {built_at}</small></p>
+</body>
+</html>
+""",
+        encoding="utf-8",
+    )
+    print(f"Wrote {len(unique_items)} items to {PUBLIC_DIR / 'feed.xml'}")
+
+
+if __name__ == "__main__":
+    main()
