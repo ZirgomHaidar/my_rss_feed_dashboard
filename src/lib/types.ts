@@ -36,11 +36,41 @@ export interface TimelineItem {
 
 export const CATEGORY_META: Record<
   FeedCategory,
-  { label: string; color: string; bg: string }
+  { label: string; short: string; color: string; bg: string; border: string }
 > = {
-  github: { label: "GitHub", color: "#c9d1d9", bg: "#24292f" },
-  youtube: { label: "YouTube", color: "#fecaca", bg: "#991b1b" },
-  huggingface: { label: "Hugging Face", color: "#fde68a", bg: "#854d0e" },
-  website: { label: "Website", color: "#bfdbfe", bg: "#1e40af" },
-  instagram: { label: "Instagram", color: "#fbcfe8", bg: "#9d174d" },
+  github: {
+    label: "GitHub",
+    short: "GH",
+    color: "#161513",
+    bg: "#e7e3da",
+    border: "#bdb6a8",
+  },
+  youtube: {
+    label: "YouTube",
+    short: "YT",
+    color: "#8f2411",
+    bg: "#f7e5e0",
+    border: "#dfb3a7",
+  },
+  huggingface: {
+    label: "Hugging Face",
+    short: "HF",
+    color: "#734a08",
+    bg: "#f5ebd4",
+    border: "#d9c28f",
+  },
+  website: {
+    label: "Website",
+    short: "WEB",
+    color: "#1b4965",
+    bg: "#e1ebf2",
+    border: "#acc5d6",
+  },
+  instagram: {
+    label: "Instagram",
+    short: "IG",
+    color: "#7c224f",
+    bg: "#f4e2ec",
+    border: "#d7adc4",
+  },
 };

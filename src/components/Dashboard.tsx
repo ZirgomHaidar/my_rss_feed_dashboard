@@ -33,6 +33,15 @@ function formatRelativeTime(iso: string): string {
   });
 }
 
+function formatEditionDate(): string {
+  return new Date().toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
 export default function Dashboard() {
   const [tab, setTab] = useState<"timeline" | "sources">("timeline");
 
@@ -113,6 +122,8 @@ export default function Dashboard() {
     void loadFeeds();
     void loadTimeline();
   }, [loadFeeds, loadTimeline]);
+
+  const resolvedEndpoint = feedXmlUrl || "/feed.xml";
 
   const handleCopyFeedUrl = async () => {
     const target =
@@ -209,7 +220,7 @@ export default function Dashboard() {
         text:
           data.mode === "github"
             ? `Added "${data.feed.name}" to feeds.yaml. GitHub Actions is rebuilding feed.xml.`
-            : `Added "${data.feed.name}" locally. Click "Rebuild Now" to refresh timeline.`,
+            : `Added "${data.feed.name}" locally. Click "Rebuild Now" to refresh dispatches.`,
       });
     } catch (err) {
       setToast({
@@ -277,6 +288,34 @@ export default function Dashboard() {
     return Array.from(set).sort();
   }, [items]);
 
+  const timelineCategoryCounts = useMemo(() => {
+    const counts: Record<FeedCategory, number> = {
+      github: 0,
+      youtube: 0,
+      huggingface: 0,
+      website: 0,
+      instagram: 0,
+    };
+    for (const item of items) {
+      if (item.category in counts) counts[item.category] += 1;
+    }
+    return counts;
+  }, [items]);
+
+  const sourceCategoryCounts = useMemo(() => {
+    const counts: Record<FeedCategory, number> = {
+      github: 0,
+      youtube: 0,
+      huggingface: 0,
+      website: 0,
+      instagram: 0,
+    };
+    for (const f of feeds) {
+      if (f.category in counts) counts[f.category] += 1;
+    }
+    return counts;
+  }, [feeds]);
+
   const filteredItems = useMemo(() => {
     const q = timelineSearch.trim().toLowerCase();
     return items.filter((item) => {
@@ -313,59 +352,68 @@ export default function Dashboard() {
     categoryInput === "github" ||
     (categoryInput === "auto" && urlInput.toLowerCase().includes("github.com"));
 
+  const activeCategory = tab === "timeline" ? timelineCat : sourcesCat;
+  const setActiveCategory =
+    tab === "timeline" ? setTimelineCat : setSourcesCat;
+  const activeCounts =
+    tab === "timeline" ? timelineCategoryCounts : sourceCategoryCounts;
+  const activeTotal = tab === "timeline" ? items.length : feeds.length;
+
+  const leadItem = filteredItems[0] || null;
+  const restItems = filteredItems.slice(1);
+
   return (
-    <main className="container">
-      <header className="header">
-        <div>
-          <h1 className="title">Universal RSS Dashboard</h1>
-          <p className="subtitle">
-            <span className="pill">
-              {mode === "github" ? "GitHub Sync" : "Local Mode"}
+    <div className="shell">
+      <header className="masthead">
+        <div className="dateline-bar">
+          <div className="dateline-group">
+            <span className="live-dot">
+              {mode === "github" ? "GitHub Sync" : "Local Press"}
             </span>
-            <span>Auto-refreshes every 30 min</span>
+            <span>{formatEditionDate()}</span>
+            <span>Cadence: 30 min</span>
+          </div>
+          <div className="dateline-group">
+            <span>{feeds.filter((f) => f.enabled).length} Active Feeds</span>
             {lastBuilt && <span>• Built {formatRelativeTime(lastBuilt)}</span>}
-          </p>
+          </div>
         </div>
 
-        <div className="header-actions">
-          <button type="button" className="btn" onClick={handleCopyFeedUrl}>
-            {copied ? "Copied!" : "Copy feed.xml"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={handleRebuild}
-            disabled={rebuilding}
-          >
-            {rebuilding ? "Rebuilding..." : "Rebuild Now"}
-          </button>
+        <div className="masthead-main">
+          <div className="masthead-brand">
+            <p className="masthead-kicker">Universal Syndication Wire</p>
+            <h1 className="masthead-title">The Wire.</h1>
+            <p className="masthead-sub">
+              One consolidated broadsheet for your GitHub releases, YouTube
+              channels, Hugging Face updates, websites, and Instagram feeds.
+            </p>
+          </div>
+
+          <div className="masthead-actions">
+            <button type="button" className="btn" onClick={handleCopyFeedUrl}>
+              {copied ? "Copied feed.xml" : "Copy feed.xml"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-press"
+              onClick={handleRebuild}
+              disabled={rebuilding}
+            >
+              {rebuilding ? "Running Press..." : "Rebuild Now"}
+            </button>
+          </div>
         </div>
       </header>
 
-      <nav className="tabs" aria-label="Dashboard sections">
-        <button
-          type="button"
-          className={`tab ${tab === "timeline" ? "tab-active" : ""}`}
-          onClick={() => setTab("timeline")}
-        >
-          Feed Timeline ({items.length})
-        </button>
-        <button
-          type="button"
-          className={`tab ${tab === "sources" ? "tab-active" : ""}`}
-          onClick={() => setTab("sources")}
-        >
-          Manage Sources ({feeds.length})
-        </button>
-      </nav>
-
       {toast && (
-        <div className={`toast toast-${toast.kind}`} role="status">
+        <div
+          className={`notice notice-${toast.kind}`}
+          role={toast.kind === "error" ? "alert" : "status"}
+        >
           <span>{toast.text}</span>
           <button
             type="button"
-            className="btn"
-            style={{ padding: "0.2rem 0.55rem", fontSize: "0.78rem" }}
+            className="btn btn-quiet"
             onClick={() => setToast(null)}
           >
             Dismiss
@@ -373,323 +421,450 @@ export default function Dashboard() {
         </div>
       )}
 
-      {tab === "timeline" ? (
-        <section>
-          <div className="toolbar">
-            <div className="search-row">
-              <input
-                type="search"
-                className="input input-grow"
-                placeholder="Search posts, repos, channels..."
-                value={timelineSearch}
-                onChange={(e) => setTimelineSearch(e.target.value)}
-              />
-              <select
-                className="select"
-                value={timelineSource}
-                onChange={(e) => setTimelineSource(e.target.value)}
-                aria-label="Filter by source"
-              >
-                <option value="all">All sources</option>
-                {timelineSources.map((src) => (
-                  <option key={src} value={src}>
-                    {src}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="filter-pills">
+      <div className="workspace">
+        <aside className="index-rail" aria-label="Wire navigation and index">
+          <div className="rail-section">
+            <h2 className="rail-heading">Edition Desk</h2>
+            <div className="desk-nav" role="tablist" aria-label="Dashboard views">
               <button
                 type="button"
-                className={`filter-pill ${timelineCat === "all" ? "filter-pill-active" : ""}`}
-                onClick={() => setTimelineCat("all")}
+                role="tab"
+                aria-selected={tab === "timeline"}
+                className={`desk-tab ${tab === "timeline" ? "desk-tab-active" : ""}`}
+                onClick={() => setTab("timeline")}
               >
-                All
+                <span>Reading Room</span>
+                <span className="mono-count">{items.length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "sources"}
+                className={`desk-tab ${tab === "sources" ? "desk-tab-active" : ""}`}
+                onClick={() => setTab("sources")}
+              >
+                <span>Source Desk</span>
+                <span className="mono-count">{feeds.length}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="rail-section">
+            <h2 className="rail-heading">Section Index</h2>
+            <div className="ledger-list">
+              <button
+                type="button"
+                className={`ledger-btn ${activeCategory === "all" ? "ledger-btn-active" : ""}`}
+                onClick={() => setActiveCategory("all")}
+              >
+                <span>All Sections</span>
+                <span className="mono-count">{activeTotal}</span>
               </button>
               {CATEGORIES.map((cat) => (
                 <button
                   key={cat}
                   type="button"
-                  className={`filter-pill ${timelineCat === cat ? "filter-pill-active" : ""}`}
-                  onClick={() => setTimelineCat(cat)}
+                  className={`ledger-btn ${activeCategory === cat ? "ledger-btn-active" : ""}`}
+                  onClick={() => setActiveCategory(cat)}
                 >
-                  {CATEGORY_META[cat].label}
+                  <span>{CATEGORY_META[cat].label}</span>
+                  <span className="mono-count">{activeCounts[cat]}</span>
                 </button>
               ))}
             </div>
           </div>
 
-          {loadingTimeline ? (
-            <div className="card empty-state">Loading feed timeline...</div>
-          ) : filteredItems.length === 0 ? (
-            <div className="card empty-state">
-              <p>
-                {items.length === 0
-                  ? "No feed items built yet."
-                  : "No items match your current filter."}
-              </p>
-              {items.length === 0 && (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={handleRebuild}
-                  disabled={rebuilding}
-                >
-                  {rebuilding ? "Building..." : "Build Universal Feed Now"}
-                </button>
-              )}
+          <div className="rail-section rail-endpoint">
+            <h2 className="rail-heading">Universal Endpoint</h2>
+            <div className="endpoint-box">
+              <code className="endpoint-url">{resolvedEndpoint}</code>
+              <button
+                type="button"
+                className="btn btn-quiet"
+                onClick={handleCopyFeedUrl}
+              >
+                {copied ? "Copied!" : "Copy RSS Link"}
+              </button>
             </div>
-          ) : (
-            <div className="card-stack">
-              {filteredItems.map((item) => {
-                const meta = CATEGORY_META[item.category] || CATEGORY_META.website;
-                return (
-                  <article key={item.id} className="card item-card">
-                    <div className="item-meta">
-                      <span
-                        className="badge"
-                        style={{ color: meta.color, background: meta.bg }}
-                      >
-                        {meta.label}
-                      </span>
-                      <span>{item.source}</span>
-                      <span>•</span>
-                      <time dateTime={item.publishedAt}>
-                        {formatRelativeTime(item.publishedAt)}
-                      </time>
-                    </div>
-                    <h2 className="item-title">
-                      {item.link ? (
-                        <a href={item.link} target="_blank" rel="noreferrer">
-                          {item.title}
-                        </a>
-                      ) : (
-                        item.title
-                      )}
-                    </h2>
-                    {item.summary && (
-                      <p className="item-summary">{item.summary}</p>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      ) : (
-        <section>
-          <div className="card add-card">
-            <h2>Add New Source</h2>
-            <form className="form-grid" onSubmit={(e) => handleAddSource(e, false)}>
-              <div className="form-row">
+          </div>
+        </aside>
+
+        <main className="main-column" key={tab}>
+          {tab === "timeline" ? (
+            <section aria-label="Feed timeline">
+              <div className="toolbar">
                 <input
-                  type="text"
+                  type="search"
                   className="input input-grow"
-                  placeholder="Paste GitHub repo, YouTube @handle, Website, Hugging Face, or Instagram RSS URL..."
-                  value={urlInput}
-                  onChange={(e) => setUrlInput(e.target.value)}
-                  required
+                  placeholder="Search dispatches, repositories, creators..."
+                  value={timelineSearch}
+                  onChange={(e) => setTimelineSearch(e.target.value)}
+                  aria-label="Search dispatches"
                 />
                 <select
                   className="select"
-                  value={categoryInput}
-                  onChange={(e) =>
-                    setCategoryInput(e.target.value as FeedCategory | "auto")
-                  }
-                  aria-label="Category"
+                  value={timelineSource}
+                  onChange={(e) => setTimelineSource(e.target.value)}
+                  aria-label="Filter by source"
                 >
-                  <option value="auto">Auto-detect type</option>
-                  {CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {CATEGORY_META[cat].label}
+                  <option value="all">All sources ({timelineSources.length})</option>
+                  {timelineSources.map((src) => (
+                    <option key={src} value={src}>
+                      {src}
                     </option>
                   ))}
                 </select>
               </div>
 
-              <div className="form-row">
-                <input
-                  type="text"
-                  className="input input-grow"
-                  placeholder="Optional display name (auto-filled if blank)"
-                  value={nameInput}
-                  onChange={(e) => setNameInput(e.target.value)}
-                />
-                {isGitHubInput && (
-                  <select
-                    className="select"
-                    value={githubKind}
-                    onChange={(e) =>
-                      setGithubKind(
-                        e.target.value as "releases" | "commits" | "tags"
-                      )
-                    }
-                    aria-label="GitHub feed type"
-                  >
-                    <option value="releases">GitHub Releases</option>
-                    <option value="commits">GitHub Commits</option>
-                    <option value="tags">GitHub Tags</option>
-                  </select>
-                )}
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  disabled={submitting}
+              {loadingTimeline ? (
+                <div className="empty-box">Typesetting dispatches...</div>
+              ) : !leadItem ? (
+                <div className="empty-box">
+                  <p>
+                    {items.length === 0
+                      ? "No dispatches have been compiled into feed.xml yet."
+                      : "No dispatches match your current section or search query."}
+                  </p>
+                  {items.length === 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-press"
+                      onClick={handleRebuild}
+                      disabled={rebuilding}
+                    >
+                      {rebuilding ? "Running Press..." : "Compile Feed Now"}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <article className="lead-story">
+                    <div className="lead-kicker">
+                      <span className="lead-flag">Lead Dispatch</span>
+                      <span>•</span>
+                      <span
+                        className="stamp"
+                        style={{
+                          color: CATEGORY_META[leadItem.category].color,
+                          background: CATEGORY_META[leadItem.category].bg,
+                          borderColor: CATEGORY_META[leadItem.category].border,
+                        }}
+                      >
+                        {CATEGORY_META[leadItem.category].label}
+                      </span>
+                      <span className="dispatch-source">{leadItem.source}</span>
+                      <span>•</span>
+                      <time dateTime={leadItem.publishedAt}>
+                        {formatRelativeTime(leadItem.publishedAt)}
+                      </time>
+                    </div>
+
+                    <h2 className="lead-title">
+                      {leadItem.link ? (
+                        <a href={leadItem.link} target="_blank" rel="noreferrer">
+                          {leadItem.title}
+                        </a>
+                      ) : (
+                        leadItem.title
+                      )}
+                    </h2>
+
+                    {leadItem.summary && (
+                      <p className="lead-deck">{leadItem.summary}</p>
+                    )}
+
+                    {leadItem.link && (
+                      <div className="lead-footer">
+                        <span>NO. 01</span>
+                        <a
+                          className="read-link"
+                          href={leadItem.link}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Open Original Dispatch →
+                        </a>
+                      </div>
+                    )}
+                  </article>
+
+                  <div className="dispatch-list">
+                    {restItems.map((item, idx) => {
+                      const meta =
+                        CATEGORY_META[item.category] || CATEGORY_META.website;
+                      const num = String(idx + 2).padStart(2, "0");
+                      return (
+                        <article key={item.id} className="dispatch-row">
+                          <div className="dispatch-num" aria-hidden="true">
+                            {num}
+                          </div>
+                          <div>
+                            <div className="dispatch-meta">
+                              <span
+                                className="stamp"
+                                style={{
+                                  color: meta.color,
+                                  background: meta.bg,
+                                  borderColor: meta.border,
+                                }}
+                              >
+                                {meta.short}
+                              </span>
+                              <span className="dispatch-source">
+                                {item.source}
+                              </span>
+                              <span>•</span>
+                              <time
+                                className="dispatch-time"
+                                dateTime={item.publishedAt}
+                              >
+                                {formatRelativeTime(item.publishedAt)}
+                              </time>
+                            </div>
+                            <h3 className="dispatch-title">
+                              {item.link ? (
+                                <a
+                                  href={item.link}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  {item.title}
+                                </a>
+                              ) : (
+                                item.title
+                              )}
+                            </h3>
+                            {item.summary && (
+                              <p className="dispatch-summary">{item.summary}</p>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </section>
+          ) : (
+            <section aria-label="Manage sources">
+              <div className="desk-panel">
+                <div className="panel-header">
+                  <h2 className="panel-title">Subscribe New Source</h2>
+                  <span className="panel-hint">
+                    Auto-discovers GitHub, YouTube, Websites &amp; RSS URLs
+                  </span>
+                </div>
+
+                <form
+                  className="form-grid"
+                  onSubmit={(e) => handleAddSource(e, false)}
                 >
-                  {submitting ? "Checking..." : "+ Add Source"}
-                </button>
+                  <div className="form-row">
+                    <input
+                      type="text"
+                      className="input input-grow"
+                      placeholder="Paste GitHub repo, YouTube @handle, Website, Hugging Face, or Instagram RSS URL..."
+                      value={urlInput}
+                      onChange={(e) => {
+                        setUrlInput(e.target.value);
+                        if (toast) setToast(null);
+                      }}
+                      aria-label="Source URL"
+                      required
+                    />
+                    <select
+                      className="select"
+                      value={categoryInput}
+                      onChange={(e) =>
+                        setCategoryInput(
+                          e.target.value as FeedCategory | "auto"
+                        )
+                      }
+                      aria-label="Source category"
+                    >
+                      <option value="auto">Auto-detect</option>
+                      {CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {CATEGORY_META[cat].label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="form-row">
+                    <input
+                      type="text"
+                      className="input input-grow"
+                      placeholder="Optional display name (auto-filled if left blank)"
+                      value={nameInput}
+                      onChange={(e) => setNameInput(e.target.value)}
+                      aria-label="Display name"
+                    />
+                    {isGitHubInput && (
+                      <select
+                        className="select"
+                        value={githubKind}
+                        onChange={(e) =>
+                          setGithubKind(
+                            e.target.value as "releases" | "commits" | "tags"
+                          )
+                        }
+                        aria-label="GitHub feed stream"
+                      >
+                        <option value="releases">GitHub Releases</option>
+                        <option value="commits">GitHub Commits</option>
+                        <option value="tags">GitHub Tags</option>
+                      </select>
+                    )}
+                    <button
+                      type="submit"
+                      className="btn btn-press"
+                      disabled={submitting}
+                    >
+                      {submitting ? "Resolving..." : "+ Add to Wire"}
+                    </button>
+                  </div>
+
+                  {showScrapeForm && (
+                    <div className="scrape-drawer">
+                      <p className="scrape-note">
+                        No native RSS/Atom feed detected. Specify CSS selectors
+                        to extract items directly from this page:
+                      </p>
+                      <div className="form-row">
+                        <input
+                          type="text"
+                          className="input input-grow"
+                          placeholder="Item container (e.g. article.post)"
+                          value={itemSelector}
+                          onChange={(e) => setItemSelector(e.target.value)}
+                          aria-label="Item container CSS selector"
+                        />
+                        <input
+                          type="text"
+                          className="input input-grow"
+                          placeholder="Title selector (e.g. h2)"
+                          value={titleSelector}
+                          onChange={(e) => setTitleSelector(e.target.value)}
+                          aria-label="Title CSS selector"
+                        />
+                        <input
+                          type="text"
+                          className="input input-grow"
+                          placeholder="Link selector (e.g. a or :self)"
+                          value={linkSelector}
+                          onChange={(e) => setLinkSelector(e.target.value)}
+                          aria-label="Link CSS selector"
+                        />
+                      </div>
+                      <div className="form-row">
+                        <button
+                          type="button"
+                          className="btn btn-press"
+                          disabled={submitting}
+                          onClick={(e) => handleAddSource(e, true)}
+                        >
+                          {submitting ? "Saving..." : "Save Scraper Source"}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => setShowScrapeForm(false)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </form>
               </div>
 
-              {showScrapeForm && (
-                <div className="scrape-box">
-                  <p className="scrape-hint">
-                    No native RSS found on that page. Provide CSS selectors to
-                    scrape articles directly:
-                  </p>
-                  <div className="form-row">
-                    <input
-                      type="text"
-                      className="input input-grow"
-                      placeholder="Item container selector (e.g. article.post)"
-                      value={itemSelector}
-                      onChange={(e) => setItemSelector(e.target.value)}
-                    />
-                    <input
-                      type="text"
-                      className="input input-grow"
-                      placeholder="Title selector (e.g. h2)"
-                      value={titleSelector}
-                      onChange={(e) => setTitleSelector(e.target.value)}
-                    />
-                    <input
-                      type="text"
-                      className="input input-grow"
-                      placeholder="Link selector (e.g. a or :self)"
-                      value={linkSelector}
-                      onChange={(e) => setLinkSelector(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-row">
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      disabled={submitting}
-                      onClick={(e) => handleAddSource(e, true)}
-                    >
-                      {submitting ? "Saving..." : "Save as Scraper Source"}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => setShowScrapeForm(false)}
-                    >
-                      Cancel
-                    </button>
-                  </div>
+              <div className="toolbar">
+                <input
+                  type="search"
+                  className="input input-grow"
+                  placeholder="Filter configured sources by name or URL..."
+                  value={sourcesSearch}
+                  onChange={(e) => setSourcesSearch(e.target.value)}
+                  aria-label="Filter sources"
+                />
+              </div>
+
+              {loadingFeeds ? (
+                <div className="empty-box">Loading source ledger...</div>
+              ) : filteredFeeds.length === 0 ? (
+                <div className="empty-box">
+                  <p>No configured sources match this filter.</p>
+                </div>
+              ) : (
+                <div>
+                  {filteredFeeds.map((feed) => {
+                    const meta =
+                      CATEGORY_META[feed.category] || CATEGORY_META.website;
+                    return (
+                      <div key={feed.id} className="source-ledger-row">
+                        <div
+                          className={`source-info ${feed.enabled ? "" : "source-muted"}`}
+                        >
+                          <div className="source-top">
+                            <span
+                              className="stamp"
+                              style={{
+                                color: meta.color,
+                                background: meta.bg,
+                                borderColor: meta.border,
+                              }}
+                            >
+                              {meta.label}
+                            </span>
+                            {feed.type === "scrape" && (
+                              <span className="source-type-tag">Scraper</span>
+                            )}
+                            <span className="source-name">{feed.name}</span>
+                          </div>
+                          <a
+                            className="source-url"
+                            href={feed.url}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {feed.url}
+                          </a>
+                        </div>
+
+                        <div className="source-controls">
+                          <div className="switch-wrap">
+                            <span className="switch-label">
+                              {feed.enabled ? "LIVE" : "MUTED"}
+                            </span>
+                            <button
+                              type="button"
+                              className={`switch ${feed.enabled ? "switch-on" : ""}`}
+                              role="switch"
+                              aria-checked={feed.enabled}
+                              aria-label={`${feed.enabled ? "Mute" : "Enable"} ${feed.name}`}
+                              onClick={() => handleToggleFeed(feed)}
+                            >
+                              <span className="switch-knob" />
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-danger"
+                            onClick={() => handleRemoveFeed(feed)}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
-            </form>
-          </div>
-
-          <div className="toolbar">
-            <div className="search-row">
-              <input
-                type="search"
-                className="input input-grow"
-                placeholder="Filter configured sources..."
-                value={sourcesSearch}
-                onChange={(e) => setSourcesSearch(e.target.value)}
-              />
-            </div>
-            <div className="filter-pills">
-              <button
-                type="button"
-                className={`filter-pill ${sourcesCat === "all" ? "filter-pill-active" : ""}`}
-                onClick={() => setSourcesCat("all")}
-              >
-                All ({feeds.length})
-              </button>
-              {CATEGORIES.map((cat) => {
-                const count = feeds.filter((f) => f.category === cat).length;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    className={`filter-pill ${sourcesCat === cat ? "filter-pill-active" : ""}`}
-                    onClick={() => setSourcesCat(cat)}
-                  >
-                    {CATEGORY_META[cat].label} ({count})
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {loadingFeeds ? (
-            <div className="card empty-state">Loading sources...</div>
-          ) : filteredFeeds.length === 0 ? (
-            <div className="card empty-state">
-              <p>No sources match your filter.</p>
-            </div>
-          ) : (
-            <div className="card-stack">
-              {filteredFeeds.map((feed) => {
-                const meta = CATEGORY_META[feed.category] || CATEGORY_META.website;
-                return (
-                  <div key={feed.id} className="card source-row">
-                    <div
-                      className={`source-info ${feed.enabled ? "" : "source-muted"}`}
-                    >
-                      <div className="source-title-line">
-                        <span
-                          className="badge"
-                          style={{ color: meta.color, background: meta.bg }}
-                        >
-                          {meta.label}
-                        </span>
-                        {feed.type === "scrape" && (
-                          <span className="pill">Scraper</span>
-                        )}
-                        <span className="source-name">{feed.name}</span>
-                      </div>
-                      <a
-                        className="source-url"
-                        href={feed.url}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {feed.url}
-                      </a>
-                    </div>
-
-                    <div className="source-actions">
-                      <button
-                        type="button"
-                        className={`toggle ${feed.enabled ? "toggle-on" : ""}`}
-                        role="switch"
-                        aria-checked={feed.enabled}
-                        aria-label={`${feed.enabled ? "Mute" : "Enable"} ${feed.name}`}
-                        title={feed.enabled ? "Enabled (click to mute)" : "Muted (click to enable)"}
-                        onClick={() => handleToggleFeed(feed)}
-                      >
-                        <span className="toggle-knob" />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-danger"
-                        onClick={() => handleRemoveFeed(feed)}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            </section>
           )}
-        </section>
-      )}
-    </main>
+        </main>
+      </div>
+    </div>
   );
 }
