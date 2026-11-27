@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import yaml from "js-yaml";
+import * as yaml from "js-yaml";
 import type { FeedsConfig } from "./types";
 
 const execFileAsync = promisify(execFile);
@@ -170,14 +170,17 @@ export async function triggerFeedRebuild(): Promise<{
     };
   }
 
-  const venvPython = path.join(process.cwd(), ".venv", "bin", "python");
-  const scriptPath = path.join(process.cwd(), "scripts", "build_feed.py");
-  let pythonBin = "python3";
-  try {
-    await fs.access(venvPython);
-    pythonBin = venvPython;
-  } catch {
-    // Fallback to system python3
+  const venvParts = [process.cwd(), ".venv", "bin", "python"];
+  const venvPython = venvParts.join(path.sep);
+  const scriptPath = [process.cwd(), "scripts", "build_feed.py"].join(path.sep);
+  let pythonBin = process.env.PYTHON_BIN || "python3";
+  if (!process.env.PYTHON_BIN) {
+    try {
+      await fs.access(venvPython);
+      pythonBin = venvPython;
+    } catch {
+      // Fallback to system python3
+    }
   }
 
   const { stdout } = await execFileAsync(pythonBin, [scriptPath], {
