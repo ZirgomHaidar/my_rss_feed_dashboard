@@ -34,6 +34,17 @@ export const metadata: Metadata = {
     "Unified RSS reading room and source desk for GitHub, YouTube, Hugging Face, websites, and Instagram.",
 };
 
+const THEME_INIT_SCRIPT = `
+(function () {
+  try {
+    var saved = localStorage.getItem("wire-theme");
+    document.documentElement.dataset.theme = saved === "light" ? "light" : "dark";
+  } catch (e) {
+    document.documentElement.dataset.theme = "dark";
+  }
+})();
+`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -42,8 +53,13 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-theme="dark"
+      suppressHydrationWarning
       className={`${newsreader.variable} ${jakarta.variable} ${plexMono.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body>{children}</body>
     </html>
   );

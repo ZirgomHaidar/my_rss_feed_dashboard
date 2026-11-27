@@ -75,12 +75,29 @@ export default function Dashboard() {
   const [submitting, setSubmitting] = useState(false);
 
   // Global action states
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [rebuilding, setRebuilding] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<{
     kind: "success" | "error" | "info";
     text: string;
   } | null>(null);
+
+  useEffect(() => {
+    const current = document.documentElement.dataset.theme;
+    setTheme(current === "light" ? "light" : "dark");
+  }, []);
+
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem("wire-theme", next);
+    } catch {
+      // Ignore storage failures
+    }
+  };
 
   const loadFeeds = useCallback(async () => {
     setLoadingFeeds(true);
@@ -390,6 +407,15 @@ export default function Dashboard() {
           </div>
 
           <div className="masthead-actions">
+            <button
+              type="button"
+              className="btn"
+              onClick={toggleTheme}
+              aria-pressed={theme === "dark"}
+              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+            >
+              {theme === "dark" ? "Paper Mode" : "Dark Mode"}
+            </button>
             <button type="button" className="btn" onClick={handleCopyFeedUrl}>
               {copied ? "Copied feed.xml" : "Copy feed.xml"}
             </button>
@@ -542,14 +568,7 @@ export default function Dashboard() {
                     <div className="lead-kicker">
                       <span className="lead-flag">Lead Dispatch</span>
                       <span>•</span>
-                      <span
-                        className="stamp"
-                        style={{
-                          color: CATEGORY_META[leadItem.category].color,
-                          background: CATEGORY_META[leadItem.category].bg,
-                          borderColor: CATEGORY_META[leadItem.category].border,
-                        }}
-                      >
+                      <span className={`stamp stamp-${leadItem.category}`}>
                         {CATEGORY_META[leadItem.category].label}
                       </span>
                       <span className="dispatch-source">{leadItem.source}</span>
@@ -600,14 +619,7 @@ export default function Dashboard() {
                           </div>
                           <div>
                             <div className="dispatch-meta">
-                              <span
-                                className="stamp"
-                                style={{
-                                  color: meta.color,
-                                  background: meta.bg,
-                                  borderColor: meta.border,
-                                }}
-                              >
+                              <span className={`stamp stamp-${item.category}`}>
                                 {meta.short}
                               </span>
                               <span className="dispatch-source">
@@ -807,14 +819,7 @@ export default function Dashboard() {
                           className={`source-info ${feed.enabled ? "" : "source-muted"}`}
                         >
                           <div className="source-top">
-                            <span
-                              className="stamp"
-                              style={{
-                                color: meta.color,
-                                background: meta.bg,
-                                borderColor: meta.border,
-                              }}
-                            >
+                            <span className={`stamp stamp-${feed.category}`}>
                               {meta.label}
                             </span>
                             {feed.type === "scrape" && (

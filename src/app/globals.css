@@ -1,8 +1,54 @@
-:root {
-  /* Color System: Warm Archival Paper + Ink + Press Vermilion */
+:root,
+[data-theme="dark"] {
+  /* Default Theme: Nocturnal Pressroom (Warm Charcoal + Archival Cream + Luminous Vermilion) */
+  --paper: #121110;
+  --paper-elevated: #1a1816;
+  --paper-sunk: #221f1c;
+  --row-hover: rgba(255, 248, 235, 0.035);
+  --ink: #ece6db;
+  --ink-muted: #b8b1a4;
+  --ink-faint: #918a7e;
+  --rule: #2e2a25;
+  --rule-strong: #d8d0c3;
+  --accent: #e05a33;
+  --accent-hover: #c84722;
+  --accent-tint: rgba(224, 90, 51, 0.14);
+  --success: #34a867;
+  --success-bg: rgba(52, 168, 103, 0.14);
+  --danger: #f06558;
+  --danger-bg: rgba(240, 101, 88, 0.14);
+  --danger-border: rgba(240, 101, 88, 0.45);
+  --on-accent: #ffffff;
+  --on-ink: #121110;
+
+  /* Category Stamp Tokens (Dark) */
+  --stamp-github-fg: #e5e0d5;
+  --stamp-github-bg: #262421;
+  --stamp-github-bd: #45403a;
+
+  --stamp-youtube-fg: #f8b4a6;
+  --stamp-youtube-bg: rgba(200, 66, 27, 0.18);
+  --stamp-youtube-bd: rgba(224, 90, 51, 0.45);
+
+  --stamp-huggingface-fg: #f5d284;
+  --stamp-huggingface-bg: rgba(212, 155, 42, 0.16);
+  --stamp-huggingface-bd: rgba(212, 155, 42, 0.42);
+
+  --stamp-website-fg: #9ecae6;
+  --stamp-website-bg: rgba(58, 130, 180, 0.18);
+  --stamp-website-bd: rgba(116, 178, 219, 0.42);
+
+  --stamp-instagram-fg: #f0b2d1;
+  --stamp-instagram-bg: rgba(196, 69, 132, 0.18);
+  --stamp-instagram-bd: rgba(219, 112, 165, 0.42);
+}
+
+[data-theme="light"] {
+  /* Light Theme: Warm Archival Paper + Ink + Press Vermilion */
   --paper: #f4f0e8;
   --paper-elevated: #fbf9f4;
   --paper-sunk: #eae4d8;
+  --row-hover: rgba(255, 255, 255, 0.5);
   --ink: #161513;
   --ink-muted: #4e4a43;
   --ink-faint: #666056;
@@ -15,7 +61,33 @@
   --success-bg: #e3f0e8;
   --danger: #b42318;
   --danger-bg: #fae6e4;
+  --danger-border: #d9a7a2;
+  --on-accent: #ffffff;
+  --on-ink: #fbf9f4;
 
+  /* Category Stamp Tokens (Light) */
+  --stamp-github-fg: #161513;
+  --stamp-github-bg: #e7e3da;
+  --stamp-github-bd: #bdb6a8;
+
+  --stamp-youtube-fg: #8f2411;
+  --stamp-youtube-bg: #f7e5e0;
+  --stamp-youtube-bd: #dfb3a7;
+
+  --stamp-huggingface-fg: #734a08;
+  --stamp-huggingface-bg: #f5ebd4;
+  --stamp-huggingface-bd: #d9c28f;
+
+  --stamp-website-fg: #1b4965;
+  --stamp-website-bg: #e1ebf2;
+  --stamp-website-bd: #acc5d6;
+
+  --stamp-instagram-fg: #7c224f;
+  --stamp-instagram-bg: #f4e2ec;
+  --stamp-instagram-bd: #d7adc4;
+}
+
+:root {
   /* Spacing Rhythm */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -40,6 +112,7 @@ body {
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 /* Subtle paper grain overlay */
@@ -49,7 +122,7 @@ body::before {
   inset: 0;
   pointer-events: none;
   z-index: 999;
-  opacity: 0.025;
+  opacity: 0.03;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
@@ -195,7 +268,7 @@ select {
 
 .btn:hover:not(:disabled) {
   background: var(--ink);
-  color: var(--paper-elevated);
+  color: var(--on-ink);
 }
 
 .btn:disabled {
@@ -206,13 +279,13 @@ select {
 .btn-press {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .btn-press:hover:not(:disabled) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .btn-quiet {
@@ -230,7 +303,7 @@ select {
 }
 
 .btn-danger {
-  border-color: #d9a7a2;
+  border-color: var(--danger-border);
   color: var(--danger);
   background: transparent;
   padding: 0.38rem 0.72rem;
@@ -240,7 +313,7 @@ select {
 .btn-danger:hover:not(:disabled) {
   background: var(--danger);
   border-color: var(--danger);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 /* Status Notice */
@@ -339,19 +412,19 @@ select {
 
 .desk-tab-active {
   background: var(--ink);
-  color: var(--paper-elevated);
+  color: var(--on-ink);
   border-color: var(--ink);
 }
 
 .desk-tab-active:hover {
   background: var(--ink);
-  color: var(--paper-elevated);
+  color: var(--on-ink);
 }
 
 .mono-count {
   font-family: var(--font-mono), monospace;
   font-size: 0.76rem;
-  opacity: 0.8;
+  opacity: 0.85;
 }
 
 /* Category Ledger in Rail */
@@ -457,7 +530,7 @@ select {
   flex: 1 1 240px;
 }
 
-/* Category Stamp */
+/* Category Stamps */
 .stamp {
   display: inline-flex;
   align-items: center;
@@ -468,6 +541,36 @@ select {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   border: 1px solid transparent;
+}
+
+.stamp-github {
+  color: var(--stamp-github-fg);
+  background: var(--stamp-github-bg);
+  border-color: var(--stamp-github-bd);
+}
+
+.stamp-youtube {
+  color: var(--stamp-youtube-fg);
+  background: var(--stamp-youtube-bg);
+  border-color: var(--stamp-youtube-bd);
+}
+
+.stamp-huggingface {
+  color: var(--stamp-huggingface-fg);
+  background: var(--stamp-huggingface-bg);
+  border-color: var(--stamp-huggingface-bd);
+}
+
+.stamp-website {
+  color: var(--stamp-website-fg);
+  background: var(--stamp-website-bg);
+  border-color: var(--stamp-website-bd);
+}
+
+.stamp-instagram {
+  color: var(--stamp-instagram-fg);
+  background: var(--stamp-instagram-bg);
+  border-color: var(--stamp-instagram-bd);
 }
 
 /* Lead Story Feature */
@@ -557,7 +660,7 @@ select {
 }
 
 .dispatch-row:hover {
-  background: rgba(255, 255, 255, 0.45);
+  background: var(--row-hover);
 }
 
 .dispatch-num {
@@ -778,6 +881,7 @@ select {
 
 .switch-on .switch-knob {
   transform: translateX(18px);
+  background: #ffffff;
   border-color: var(--success);
 }
 
@@ -793,11 +897,6 @@ select {
   margin: 0 0 var(--space-4);
 }
 
-/* Mobile & Tablet Responsive Collapse */
-.mobile-bar {
-  display: none;
-}
-
 @media (max-width: 899px) {
   .shell {
     padding: var(--space-4) var(--space-3) var(--space-6);
@@ -805,7 +904,7 @@ select {
 
   .workspace {
     grid-template-columns: 1fr;
-    margin-top: var(--space-4);
+    margin-top: 0;
   }
 
   .index-rail {
