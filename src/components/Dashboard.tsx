@@ -403,8 +403,8 @@ export default function Dashboard() {
             <p className="masthead-kicker">Universal Syndication Wire</p>
             <h1 className="masthead-title">The Wire.</h1>
             <p className="masthead-sub">
-              One consolidated broadsheet for your GitHub releases, YouTube
-              channels, Hugging Face updates, websites, and Instagram feeds.
+              A universal feed for the channels and websites I follow, built to
+              reduce unnecessary cognitive load.
             </p>
           </div>
 
