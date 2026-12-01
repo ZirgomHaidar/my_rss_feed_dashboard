@@ -2,20 +2,12 @@ title: My Universal RSS Feed
 description: Combined feed from GitHub, YouTube, Hugging Face, websites, and Instagram
 max_items: 150
 feeds:
-  - id: gh-transformers-releases
-    name: Hugging Face Transformers Releases
-    category: github
-    type: rss
-    url: https://github.com/huggingface/transformers/releases.atom
-    enabled: true
-
-  - id: yt-google-developers
-    name: Google for Developers
+  - id: youtube-the-radbrad-kceg
+    name: The RadBrad
     category: youtube
     type: rss
-    url: https://www.youtube.com/feeds/videos.xml?channel_id=UC_x5XG1OV2P6uZZ5FSM9Ttw
+    url: https://www.youtube.com/feeds/videos.xml?channel_id=UCpqXJOEqGS-TCnazcHCo0rA
     enabled: true
-
   - id: web-simon-willison
     name: Simon Willison's Weblog
     category: website
