@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import PwaRegister from "@/components/PwaRegister";
 import {
   CATEGORY_META,
   type FeedCategory,
@@ -409,6 +410,7 @@ export default function Dashboard() {
           </div>
 
           <div className="masthead-actions">
+            <PwaRegister />
             <button
               type="button"
               className="btn"
