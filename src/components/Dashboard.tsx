@@ -335,19 +335,21 @@ export default function Dashboard() {
 
   const filteredItems = useMemo(() => {
     const q = timelineSearch.trim().toLowerCase();
-    return items.filter((item) => {
-      if (timelineCat !== "all" && item.category !== timelineCat) return false;
-      if (timelineSource !== "all" && item.source !== timelineSource) return false;
-      if (
-        q &&
-        !item.title.toLowerCase().includes(q) &&
-        !item.source.toLowerCase().includes(q) &&
-        !item.summary.toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-      return true;
-    });
+    return items
+      .filter((item) => {
+        if (timelineCat !== "all" && item.category !== timelineCat) return false;
+        if (timelineSource !== "all" && item.source !== timelineSource) return false;
+        if (
+          q &&
+          !item.title.toLowerCase().includes(q) &&
+          !item.source.toLowerCase().includes(q) &&
+          !item.summary.toLowerCase().includes(q)
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
   }, [items, timelineCat, timelineSource, timelineSearch]);
 
   const filteredFeeds = useMemo(() => {

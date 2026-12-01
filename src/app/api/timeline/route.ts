@@ -90,6 +90,8 @@ function parseFeedXml(xmlText: string): { items: TimelineItem[]; lastBuilt: stri
     };
   });
 
+  items.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+
   const lastBuiltRaw = extractText(channel.lastBuildDate).trim();
   const lastBuilt = lastBuiltRaw ? new Date(lastBuiltRaw).toISOString() : null;
 

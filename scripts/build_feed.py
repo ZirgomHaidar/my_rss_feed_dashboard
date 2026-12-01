@@ -3,7 +3,7 @@
 import calendar
 import html
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urljoin
 
@@ -11,6 +11,7 @@ import feedparser
 import requests
 import yaml
 from bs4 import BeautifulSoup
+from dateutil import parser as date_parser
 from feedgen.feed import FeedGenerator
 
 HEADERS = {
@@ -26,6 +27,17 @@ def parse_entry_date(entry) -> datetime:
     parsed = entry.get("published_parsed") or entry.get("updated_parsed")
     if parsed:
         return datetime.fromtimestamp(calendar.timegm(parsed), tz=timezone.utc)
+
+    raw_date = entry.get("published") or entry.get("updated") or entry.get("created")
+    if raw_date:
+        try:
+            dt = date_parser.parse(str(raw_date))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt.astimezone(timezone.utc)
+        except (ValueError, TypeError, OverflowError):
+            pass
+
     return datetime.now(timezone.utc)
 
 
@@ -84,11 +96,22 @@ def fetch_scraped_entries(feed: dict) -> list[dict]:
     if not (item_selector and title_selector and link_selector):
         raise ValueError("Scrape feed missing item_selector, title_selector, or link_selector")
 
-    for block in soup.select(item_selector)[:25]:
+    for idx, block in enumerate(soup.select(item_selector)[:25]):
         title_el = block.select_one(title_selector)
         link_el = block.select_one(link_selector) if link_selector != ":self" else block
         if not title_el or not link_el or not link_el.get("href"):
             continue
+
+        published_dt = now - timedelta(seconds=idx)
+        time_el = block.select_one("time[datetime]")
+        if time_el and time_el.get("datetime"):
+            try:
+                dt = date_parser.parse(str(time_el["datetime"]))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                published_dt = dt.astimezone(timezone.utc)
+            except (ValueError, TypeError, OverflowError):
+                pass
 
         title = title_el.get_text(" ", strip=True)
         link = urljoin(url, str(link_el["href"]).strip())
@@ -100,7 +123,7 @@ def fetch_scraped_entries(feed: dict) -> list[dict]:
                 "title": f"[{source_name}] {title}",
                 "link": link,
                 "summary": f"From {source_name}: {link}",
-                "published": now,
+                "published": published_dt,
             }
         )
     return items
@@ -147,7 +170,8 @@ def main() -> None:
     fg.lastBuildDate(datetime.now(timezone.utc))
 
     for item in unique_items:
-        fe = fg.add_entry()
+        # feedgen defaults to order="prepend", which reverses chronological order
+        fe = fg.add_entry(order="append")
         fe.id(item["id"])
         fe.title(item["title"])
         if item["link"].startswith(("http://", "https://")):
