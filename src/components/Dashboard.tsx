@@ -54,16 +54,11 @@ function isYouTubeItem(item: TimelineItem): boolean {
 
 type MpvPlatform = "desktop" | "android" | "ios";
 
+const TERMUX_BRIDGE_BASE = "http://127.0.0.1:8765";
+
 function toMpvUrl(videoUrl: string, platform: MpvPlatform): string {
   if (platform === "android") {
-    try {
-      const parsed = new URL(videoUrl);
-      const scheme = parsed.protocol.replace(":", "");
-      const target = `${parsed.host}${parsed.pathname}${parsed.search}${parsed.hash}`;
-      return `intent://${target}#Intent;scheme=${scheme};package=is.xyz.mpv;S.browser_fallback_url=${encodeURIComponent(videoUrl)};end`;
-    } catch {
-      return videoUrl;
-    }
+    return `${TERMUX_BRIDGE_BASE}/play?url=${encodeURIComponent(videoUrl)}`;
   }
   return `mpv://open?url=${encodeURIComponent(videoUrl)}`;
 }
@@ -139,6 +134,34 @@ export default function Dashboard() {
       localStorage.setItem("wire-youtube-mpv", String(next));
     } catch {
       // Ignore storage failures
+    }
+  };
+
+  const handleMpvClick = async (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    videoUrl: string
+  ) => {
+    if (mpvPlatform !== "android") return;
+    e.preventDefault();
+    setToast({
+      kind: "info",
+      text: "Resolving stream in Termux for mpv-android...",
+    });
+    try {
+      const res = await fetch(toMpvUrl(videoUrl, "android"), { mode: "cors" });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || `Termux bridge returned HTTP ${res.status}`);
+      }
+      setToast({ kind: "success", text: "Launched in mpv-android." });
+    } catch (err) {
+      const msg =
+        err instanceof TypeError
+          ? "Termux MPV bridge is not running (127.0.0.1:8765). Start 'termux-mpv-bridge' in Termux or tap YT ↗."
+          : err instanceof Error
+            ? err.message
+            : "Could not reach Termux MPV bridge.";
+      setToast({ kind: "error", text: msg });
     }
   };
 
@@ -657,7 +680,10 @@ export default function Dashboard() {
                         youtubeInMpv &&
                         mpvPlatform !== "ios" &&
                         isYouTubeItem(leadItem) ? (
-                          <a href={toMpvUrl(leadItem.link, mpvPlatform)}>
+                          <a
+                            href={toMpvUrl(leadItem.link, mpvPlatform)}
+                            onClick={(e) => handleMpvClick(e, leadItem.link)}
+                          >
                             {leadItem.title}
                           </a>
                         ) : (
@@ -688,6 +714,7 @@ export default function Dashboard() {
                             <a
                               className="read-link mpv-link"
                               href={toMpvUrl(leadItem.link, mpvPlatform)}
+                              onClick={(e) => handleMpvClick(e, leadItem.link)}
                             >
                               Play in MPV →
                             </a>
@@ -761,7 +788,12 @@ export default function Dashboard() {
                             <h3 className="dispatch-title">
                               {item.link ? (
                                 useMpv ? (
-                                  <a href={toMpvUrl(item.link, mpvPlatform)}>
+                                  <a
+                                    href={toMpvUrl(item.link, mpvPlatform)}
+                                    onClick={(e) =>
+                                      handleMpvClick(e, item.link)
+                                    }
+                                  >
                                     {item.title}
                                   </a>
                                 ) : (
