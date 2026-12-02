@@ -2,6 +2,12 @@ title: My Universal RSS Feed
 description: Combined feed from GitHub, YouTube, Hugging Face, websites, and Instagram
 max_items: 150
 feeds:
+  - id: youtube-techlinked-7az3
+    name: TechLinked
+    category: youtube
+    type: rss
+    url: https://www.youtube.com/feeds/videos.xml?channel_id=UCeeFfhMcJa1kjtfZAGskOCA
+    enabled: true
   - id: youtube-mo-bitar-600t
     name: Mo Bitar
     category: youtube
