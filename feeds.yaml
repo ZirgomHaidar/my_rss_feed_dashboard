@@ -2,6 +2,12 @@ title: My Universal RSS Feed
 description: Combined feed from GitHub, YouTube, Hugging Face, websites, and Instagram
 max_items: 150
 feeds:
+  - id: youtube-syntax-fm-h21x
+    name: Syntax FM
+    category: youtube
+    type: rss
+    url: https://www.youtube.com/feeds/videos.xml?channel_id=UCyU5wkjgQYGRB0hIHMwm2Sg
+    enabled: true
   - id: youtube-the-radbrad-kceg
     name: The RadBrad
     category: youtube
