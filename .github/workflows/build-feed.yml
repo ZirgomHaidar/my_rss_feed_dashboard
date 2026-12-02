@@ -2,7 +2,7 @@ name: Build Universal RSS Feed
 
 on:
   schedule:
-    - cron: "*/30 * * * *" # Refresh every 30 minutes
+    - cron: "13,43 * * * *" # Refresh every 30 minutes (off-peak offset)
   push:
     branches: ["main"]
     paths:
