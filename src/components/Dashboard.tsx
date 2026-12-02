@@ -103,7 +103,15 @@ export default function Dashboard() {
     setTheme(current === "light" ? "light" : "dark");
     try {
       const savedMpv = localStorage.getItem("wire-youtube-mpv");
-      if (savedMpv === "false") setYoutubeInMpv(false);
+      if (savedMpv === "true" || savedMpv === "false") {
+        setYoutubeInMpv(savedMpv === "true");
+      } else {
+        const isMobile =
+          /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+          (navigator.maxTouchPoints > 1 &&
+            window.matchMedia("(max-width: 899px)").matches);
+        setYoutubeInMpv(!isMobile);
+      }
     } catch {
       // Ignore storage failures
     }
