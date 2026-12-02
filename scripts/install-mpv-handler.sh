@@ -17,10 +17,10 @@ import subprocess
 import sys
 from urllib.parse import parse_qs, urlparse
 
-# Prefer YouTube HLS (m3u8) streams first to avoid HTTP 403 on raw DASH URLs.
+# Prefer YouTube HLS (m3u8) streams capped at 1080p (preferring 60fps) to avoid HTTP 403 on raw DASH URLs.
 YTDL_FORMAT = (
-    "bestvideo[height<=?1440][protocol^=m3u8]+bestaudio[protocol^=m3u8]/"
-    "best[vcodec!=none][acodec!=none]/best"
+    "bestvideo[height<=?1080][protocol^=m3u8]+bestaudio[protocol^=m3u8]/"
+    "best[height<=?1080][vcodec!=none][acodec!=none]/best[vcodec!=none][acodec!=none]/best"
 )
 
 
