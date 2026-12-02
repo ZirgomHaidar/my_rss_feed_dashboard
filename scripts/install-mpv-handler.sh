@@ -12,9 +12,16 @@ cat > "$HANDLER" <<'PY'
 #!/usr/bin/env python3
 """Launch mpv safely from mpv://open?url=... or mpv://https://... links."""
 
+import os
 import subprocess
 import sys
 from urllib.parse import parse_qs, urlparse
+
+# Prefer YouTube HLS (m3u8) streams first to avoid HTTP 403 on raw DASH URLs.
+YTDL_FORMAT = (
+    "bestvideo[height<=?1440][protocol^=m3u8]+bestaudio[protocol^=m3u8]/"
+    "best[vcodec!=none][acodec!=none]/best"
+)
 
 
 def extract_target(raw: str) -> str | None:
@@ -44,6 +51,33 @@ def extract_target(raw: str) -> str | None:
     return None
 
 
+def launch_and_watch(target: str) -> None:
+    base_cmd = [
+        "mpv",
+        "--force-window=immediate",
+        f"--ytdl-format={YTDL_FORMAT}",
+    ]
+    res = subprocess.run(
+        [*base_cmd, "--", target],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    if res.returncode == 2:
+        subprocess.run(
+            [
+                "mpv",
+                "--force-window=immediate",
+                "--ytdl-raw-options=extractor-args=youtube:player_client=android",
+                "--",
+                target,
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+
 def main() -> int:
     if len(sys.argv) < 2:
         return 1
@@ -51,13 +85,12 @@ def main() -> int:
     if not target:
         return 1
 
-    subprocess.Popen(
-        ["mpv", "--force-window=immediate", "--", target],
-        start_new_session=True,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    # Detach so the browser returns immediately while keeping automatic fallback on exit code 2.
+    pid = os.fork()
+    if pid > 0:
+        return 0
+    os.setsid()
+    launch_and_watch(target)
     return 0
 
 
