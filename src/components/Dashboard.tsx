@@ -52,19 +52,7 @@ function isYouTubeItem(item: TimelineItem): boolean {
   );
 }
 
-type MpvPlatform = "desktop" | "android" | "ios";
-
-function toMpvUrl(videoUrl: string, platform: MpvPlatform): string {
-  if (platform === "android") {
-    try {
-      const parsed = new URL(videoUrl);
-      const scheme = parsed.protocol.replace(":", "");
-      const target = `${parsed.host}${parsed.pathname}${parsed.search}${parsed.hash}`;
-      return `intent://${target}#Intent;scheme=${scheme};package=is.xyz.mpv;S.browser_fallback_url=${encodeURIComponent(videoUrl)};end`;
-    } catch {
-      return videoUrl;
-    }
-  }
+function toMpvUrl(videoUrl: string): string {
   return `mpv://open?url=${encodeURIComponent(videoUrl)}`;
 }
 
@@ -103,7 +91,6 @@ export default function Dashboard() {
   // Global action states
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [youtubeInMpv, setYoutubeInMpv] = useState(true);
-  const [mpvPlatform, setMpvPlatform] = useState<MpvPlatform>("desktop");
   const [rebuilding, setRebuilding] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<{
@@ -114,16 +101,6 @@ export default function Dashboard() {
   useEffect(() => {
     const current = document.documentElement.dataset.theme;
     setTheme(current === "light" ? "light" : "dark");
-
-    const ua = navigator.userAgent;
-    if (/Android/i.test(ua)) {
-      setMpvPlatform("android");
-    } else if (/iPhone|iPad|iPod/i.test(ua)) {
-      setMpvPlatform("ios");
-    } else {
-      setMpvPlatform("desktop");
-    }
-
     try {
       const savedMpv = localStorage.getItem("wire-youtube-mpv");
       if (savedMpv === "false") setYoutubeInMpv(false);
@@ -654,12 +631,8 @@ export default function Dashboard() {
 
                     <h2 className="lead-title">
                       {leadItem.link ? (
-                        youtubeInMpv &&
-                        mpvPlatform !== "ios" &&
-                        isYouTubeItem(leadItem) ? (
-                          <a href={toMpvUrl(leadItem.link, mpvPlatform)}>
-                            {leadItem.title}
-                          </a>
+                        youtubeInMpv && isYouTubeItem(leadItem) ? (
+                          <a href={toMpvUrl(leadItem.link)}>{leadItem.title}</a>
                         ) : (
                           <a
                             href={leadItem.link}
@@ -681,13 +654,11 @@ export default function Dashboard() {
                     {leadItem.link && (
                       <div className="lead-footer">
                         <span>NO. 01</span>
-                        {youtubeInMpv &&
-                        mpvPlatform !== "ios" &&
-                        isYouTubeItem(leadItem) ? (
+                        {youtubeInMpv && isYouTubeItem(leadItem) ? (
                           <span className="lead-actions">
                             <a
                               className="read-link mpv-link"
-                              href={toMpvUrl(leadItem.link, mpvPlatform)}
+                              href={toMpvUrl(leadItem.link)}
                             >
                               Play in MPV →
                             </a>
@@ -720,10 +691,7 @@ export default function Dashboard() {
                         CATEGORY_META[item.category] || CATEGORY_META.website;
                       const num = String(idx + 2).padStart(2, "0");
                       const useMpv =
-                        youtubeInMpv &&
-                        mpvPlatform !== "ios" &&
-                        isYouTubeItem(item) &&
-                        Boolean(item.link);
+                        youtubeInMpv && isYouTubeItem(item) && Boolean(item.link);
                       return (
                         <article key={item.id} className="dispatch-row">
                           <div className="dispatch-num" aria-hidden="true">
@@ -761,9 +729,7 @@ export default function Dashboard() {
                             <h3 className="dispatch-title">
                               {item.link ? (
                                 useMpv ? (
-                                  <a href={toMpvUrl(item.link, mpvPlatform)}>
-                                    {item.title}
-                                  </a>
+                                  <a href={toMpvUrl(item.link)}>{item.title}</a>
                                 ) : (
                                   <a
                                     href={item.link}
