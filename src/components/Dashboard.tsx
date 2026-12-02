@@ -43,6 +43,19 @@ function formatEditionDate(): string {
   });
 }
 
+function isYouTubeItem(item: TimelineItem): boolean {
+  return (
+    item.category === "youtube" ||
+    /(?:^https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com|youtu\.be)\//i.test(
+      item.link
+    )
+  );
+}
+
+function toMpvUrl(videoUrl: string): string {
+  return `mpv://open?url=${encodeURIComponent(videoUrl)}`;
+}
+
 export default function Dashboard() {
   const [tab, setTab] = useState<"timeline" | "sources">("timeline");
 
@@ -77,6 +90,7 @@ export default function Dashboard() {
 
   // Global action states
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [youtubeInMpv, setYoutubeInMpv] = useState(true);
   const [rebuilding, setRebuilding] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<{
@@ -87,7 +101,23 @@ export default function Dashboard() {
   useEffect(() => {
     const current = document.documentElement.dataset.theme;
     setTheme(current === "light" ? "light" : "dark");
+    try {
+      const savedMpv = localStorage.getItem("wire-youtube-mpv");
+      if (savedMpv === "false") setYoutubeInMpv(false);
+    } catch {
+      // Ignore storage failures
+    }
   }, []);
+
+  const toggleYoutubeMpv = () => {
+    const next = !youtubeInMpv;
+    setYoutubeInMpv(next);
+    try {
+      localStorage.setItem("wire-youtube-mpv", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  };
 
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
@@ -504,6 +534,23 @@ export default function Dashboard() {
             </div>
           </div>
 
+          <div className="rail-section rail-playback">
+            <h2 className="rail-heading">Playback</h2>
+            <div className="rail-pref-row">
+              <span className="rail-pref-label">YouTube → MPV</span>
+              <button
+                type="button"
+                className={`switch ${youtubeInMpv ? "switch-on" : ""}`}
+                role="switch"
+                aria-checked={youtubeInMpv}
+                aria-label="Open YouTube videos in MPV player"
+                onClick={toggleYoutubeMpv}
+              >
+                <span className="switch-knob" />
+              </button>
+            </div>
+          </div>
+
           <div className="rail-section rail-endpoint">
             <h2 className="rail-heading">Universal Endpoint</h2>
             <div className="endpoint-box">
@@ -584,9 +631,17 @@ export default function Dashboard() {
 
                     <h2 className="lead-title">
                       {leadItem.link ? (
-                        <a href={leadItem.link} target="_blank" rel="noreferrer">
-                          {leadItem.title}
-                        </a>
+                        youtubeInMpv && isYouTubeItem(leadItem) ? (
+                          <a href={toMpvUrl(leadItem.link)}>{leadItem.title}</a>
+                        ) : (
+                          <a
+                            href={leadItem.link}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {leadItem.title}
+                          </a>
+                        )
                       ) : (
                         leadItem.title
                       )}
@@ -599,14 +654,33 @@ export default function Dashboard() {
                     {leadItem.link && (
                       <div className="lead-footer">
                         <span>NO. 01</span>
-                        <a
-                          className="read-link"
-                          href={leadItem.link}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Open Original Dispatch →
-                        </a>
+                        {youtubeInMpv && isYouTubeItem(leadItem) ? (
+                          <span className="lead-actions">
+                            <a
+                              className="read-link mpv-link"
+                              href={toMpvUrl(leadItem.link)}
+                            >
+                              Play in MPV →
+                            </a>
+                            <a
+                              className="yt-web-link"
+                              href={leadItem.link}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              YouTube ↗
+                            </a>
+                          </span>
+                        ) : (
+                          <a
+                            className="read-link"
+                            href={leadItem.link}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Open Original Dispatch →
+                          </a>
+                        )}
                       </div>
                     )}
                   </article>
@@ -616,6 +690,8 @@ export default function Dashboard() {
                       const meta =
                         CATEGORY_META[item.category] || CATEGORY_META.website;
                       const num = String(idx + 2).padStart(2, "0");
+                      const useMpv =
+                        youtubeInMpv && isYouTubeItem(item) && Boolean(item.link);
                       return (
                         <article key={item.id} className="dispatch-row">
                           <div className="dispatch-num" aria-hidden="true">
@@ -636,16 +712,33 @@ export default function Dashboard() {
                               >
                                 {formatRelativeTime(item.publishedAt)}
                               </time>
+                              {useMpv && (
+                                <>
+                                  <span className="mpv-tag">MPV</span>
+                                  <a
+                                    className="yt-web-link"
+                                    href={item.link}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    YT ↗
+                                  </a>
+                                </>
+                              )}
                             </div>
                             <h3 className="dispatch-title">
                               {item.link ? (
-                                <a
-                                  href={item.link}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                >
-                                  {item.title}
-                                </a>
+                                useMpv ? (
+                                  <a href={toMpvUrl(item.link)}>{item.title}</a>
+                                ) : (
+                                  <a
+                                    href={item.link}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    {item.title}
+                                  </a>
+                                )
                               ) : (
                                 item.title
                               )}
