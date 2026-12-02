@@ -43,6 +43,26 @@ function formatEditionDate(): string {
   });
 }
 
+function isYouTubeItem(item: TimelineItem): boolean {
+  return (
+    item.category === "youtube" ||
+    /(?:^https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com|youtu\.be)\//i.test(
+      item.link
+    )
+  );
+}
+
+function toNewPipeIntentUrl(videoUrl: string): string {
+  try {
+    const parsed = new URL(videoUrl);
+    const scheme = parsed.protocol.replace(":", "");
+    const target = `${parsed.host}${parsed.pathname}${parsed.search}${parsed.hash}`;
+    return `intent://${target}#Intent;action=android.intent.action.VIEW;scheme=${scheme};package=org.schabi.newpipe;S.browser_fallback_url=${encodeURIComponent(videoUrl)};end`;
+  } catch {
+    return videoUrl;
+  }
+}
+
 export default function Dashboard() {
   const [tab, setTab] = useState<"timeline" | "sources">("timeline");
 
@@ -77,6 +97,8 @@ export default function Dashboard() {
 
   // Global action states
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [isAndroid, setIsAndroid] = useState(false);
+  const [youtubeInNewPipe, setYoutubeInNewPipe] = useState(true);
   const [rebuilding, setRebuilding] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<{
@@ -87,7 +109,24 @@ export default function Dashboard() {
   useEffect(() => {
     const current = document.documentElement.dataset.theme;
     setTheme(current === "light" ? "light" : "dark");
+    setIsAndroid(/Android/i.test(navigator.userAgent));
+    try {
+      const saved = localStorage.getItem("wire-youtube-newpipe");
+      if (saved === "false") setYoutubeInNewPipe(false);
+    } catch {
+      // Ignore storage failures
+    }
   }, []);
+
+  const toggleYoutubeNewPipe = () => {
+    const next = !youtubeInNewPipe;
+    setYoutubeInNewPipe(next);
+    try {
+      localStorage.setItem("wire-youtube-newpipe", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  };
 
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
@@ -504,6 +543,23 @@ export default function Dashboard() {
             </div>
           </div>
 
+          <div className="rail-section rail-playback">
+            <h2 className="rail-heading">Playback (Android)</h2>
+            <div className="rail-pref-row">
+              <span className="rail-pref-label">YouTube → NewPipe</span>
+              <button
+                type="button"
+                className={`switch ${youtubeInNewPipe ? "switch-on" : ""}`}
+                role="switch"
+                aria-checked={youtubeInNewPipe}
+                aria-label="Open YouTube videos in NewPipe on Android"
+                onClick={toggleYoutubeNewPipe}
+              >
+                <span className="switch-knob" />
+              </button>
+            </div>
+          </div>
+
           <div className="rail-section rail-endpoint">
             <h2 className="rail-heading">Universal Endpoint</h2>
             <div className="endpoint-box">
@@ -584,9 +640,21 @@ export default function Dashboard() {
 
                     <h2 className="lead-title">
                       {leadItem.link ? (
-                        <a href={leadItem.link} target="_blank" rel="noreferrer">
-                          {leadItem.title}
-                        </a>
+                        isAndroid &&
+                        youtubeInNewPipe &&
+                        isYouTubeItem(leadItem) ? (
+                          <a href={toNewPipeIntentUrl(leadItem.link)}>
+                            {leadItem.title}
+                          </a>
+                        ) : (
+                          <a
+                            href={leadItem.link}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {leadItem.title}
+                          </a>
+                        )
                       ) : (
                         leadItem.title
                       )}
@@ -599,14 +667,35 @@ export default function Dashboard() {
                     {leadItem.link && (
                       <div className="lead-footer">
                         <span>NO. 01</span>
-                        <a
-                          className="read-link"
-                          href={leadItem.link}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Open Original Dispatch →
-                        </a>
+                        {isAndroid &&
+                        youtubeInNewPipe &&
+                        isYouTubeItem(leadItem) ? (
+                          <span className="lead-actions">
+                            <a
+                              className="read-link newpipe-link"
+                              href={toNewPipeIntentUrl(leadItem.link)}
+                            >
+                              Open in NewPipe →
+                            </a>
+                            <a
+                              className="yt-web-link"
+                              href={leadItem.link}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              YouTube ↗
+                            </a>
+                          </span>
+                        ) : (
+                          <a
+                            className="read-link"
+                            href={leadItem.link}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Open Original Dispatch →
+                          </a>
+                        )}
                       </div>
                     )}
                   </article>
@@ -616,6 +705,11 @@ export default function Dashboard() {
                       const meta =
                         CATEGORY_META[item.category] || CATEGORY_META.website;
                       const num = String(idx + 2).padStart(2, "0");
+                      const useNewPipe =
+                        isAndroid &&
+                        youtubeInNewPipe &&
+                        isYouTubeItem(item) &&
+                        Boolean(item.link);
                       return (
                         <article key={item.id} className="dispatch-row">
                           <div className="dispatch-num" aria-hidden="true">
@@ -636,16 +730,35 @@ export default function Dashboard() {
                               >
                                 {formatRelativeTime(item.publishedAt)}
                               </time>
+                              {useNewPipe && (
+                                <>
+                                  <span className="newpipe-tag">NEWPIPE</span>
+                                  <a
+                                    className="yt-web-link"
+                                    href={item.link}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    YT ↗
+                                  </a>
+                                </>
+                              )}
                             </div>
                             <h3 className="dispatch-title">
                               {item.link ? (
-                                <a
-                                  href={item.link}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                >
-                                  {item.title}
-                                </a>
+                                useNewPipe ? (
+                                  <a href={toNewPipeIntentUrl(item.link)}>
+                                    {item.title}
+                                  </a>
+                                ) : (
+                                  <a
+                                    href={item.link}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    {item.title}
+                                  </a>
+                                )
                               ) : (
                                 item.title
                               )}
