@@ -44,9 +44,3 @@ feeds:
     type: rss
     url: https://www.youtube.com/feeds/videos.xml?channel_id=UCpqXJOEqGS-TCnazcHCo0rA
     enabled: true
-  - id: web-simon-willison
-    name: Simon Willison's Weblog
-    category: website
-    type: rss
-    url: https://simonwillison.net/atom/everything/
-    enabled: true
