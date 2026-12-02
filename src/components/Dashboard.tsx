@@ -52,15 +52,20 @@ function isYouTubeItem(item: TimelineItem): boolean {
   );
 }
 
-function toNewPipeIntentUrl(videoUrl: string): string {
-  try {
-    const parsed = new URL(videoUrl);
-    const scheme = parsed.protocol.replace(":", "");
-    const target = `${parsed.host}${parsed.pathname}${parsed.search}${parsed.hash}`;
-    return `intent://${target}#Intent;action=android.intent.action.VIEW;scheme=${scheme};package=org.schabi.newpipe;S.browser_fallback_url=${encodeURIComponent(videoUrl)};end`;
-  } catch {
-    return videoUrl;
+type PlayerPlatform = "desktop" | "android" | "ios";
+
+function toExternalPlayerUrl(videoUrl: string, platform: PlayerPlatform): string {
+  if (platform === "android") {
+    try {
+      const parsed = new URL(videoUrl);
+      const scheme = parsed.protocol.replace(":", "");
+      const target = `${parsed.host}${parsed.pathname}${parsed.search}${parsed.hash}`;
+      return `intent://${target}#Intent;action=android.intent.action.VIEW;scheme=${scheme};package=org.schabi.newpipe;S.browser_fallback_url=${encodeURIComponent(videoUrl)};end`;
+    } catch {
+      return videoUrl;
+    }
   }
+  return `mpv://open?url=${encodeURIComponent(videoUrl)}`;
 }
 
 export default function Dashboard() {
@@ -97,8 +102,8 @@ export default function Dashboard() {
 
   // Global action states
   const [theme, setTheme] = useState<"dark" | "light">("dark");
-  const [isAndroid, setIsAndroid] = useState(false);
-  const [youtubeInNewPipe, setYoutubeInNewPipe] = useState(true);
+  const [playerPlatform, setPlayerPlatform] = useState<PlayerPlatform>("desktop");
+  const [externalPlayer, setExternalPlayer] = useState(true);
   const [rebuilding, setRebuilding] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<{
@@ -109,20 +114,29 @@ export default function Dashboard() {
   useEffect(() => {
     const current = document.documentElement.dataset.theme;
     setTheme(current === "light" ? "light" : "dark");
-    setIsAndroid(/Android/i.test(navigator.userAgent));
+
+    const ua = navigator.userAgent;
+    if (/Android/i.test(ua)) {
+      setPlayerPlatform("android");
+    } else if (/iPhone|iPad|iPod/i.test(ua)) {
+      setPlayerPlatform("ios");
+    } else {
+      setPlayerPlatform("desktop");
+    }
+
     try {
-      const saved = localStorage.getItem("wire-youtube-newpipe");
-      if (saved === "false") setYoutubeInNewPipe(false);
+      const saved = localStorage.getItem("wire-external-player");
+      if (saved === "false") setExternalPlayer(false);
     } catch {
       // Ignore storage failures
     }
   }, []);
 
-  const toggleYoutubeNewPipe = () => {
-    const next = !youtubeInNewPipe;
-    setYoutubeInNewPipe(next);
+  const toggleExternalPlayer = () => {
+    const next = !externalPlayer;
+    setExternalPlayer(next);
     try {
-      localStorage.setItem("wire-youtube-newpipe", String(next));
+      localStorage.setItem("wire-external-player", String(next));
     } catch {
       // Ignore storage failures
     }
@@ -544,16 +558,24 @@ export default function Dashboard() {
           </div>
 
           <div className="rail-section rail-playback">
-            <h2 className="rail-heading">Playback (Android)</h2>
+            <h2 className="rail-heading">Playback</h2>
             <div className="rail-pref-row">
-              <span className="rail-pref-label">YouTube → NewPipe</span>
+              <span className="rail-pref-label">
+                {playerPlatform === "android"
+                  ? "YouTube → NewPipe"
+                  : "YouTube → MPV"}
+              </span>
               <button
                 type="button"
-                className={`switch ${youtubeInNewPipe ? "switch-on" : ""}`}
+                className={`switch ${externalPlayer ? "switch-on" : ""}`}
                 role="switch"
-                aria-checked={youtubeInNewPipe}
-                aria-label="Open YouTube videos in NewPipe on Android"
-                onClick={toggleYoutubeNewPipe}
+                aria-checked={externalPlayer}
+                aria-label={
+                  playerPlatform === "android"
+                    ? "Open YouTube videos in NewPipe"
+                    : "Open YouTube videos in MPV"
+                }
+                onClick={toggleExternalPlayer}
               >
                 <span className="switch-knob" />
               </button>
@@ -640,10 +662,15 @@ export default function Dashboard() {
 
                     <h2 className="lead-title">
                       {leadItem.link ? (
-                        isAndroid &&
-                        youtubeInNewPipe &&
+                        externalPlayer &&
+                        playerPlatform !== "ios" &&
                         isYouTubeItem(leadItem) ? (
-                          <a href={toNewPipeIntentUrl(leadItem.link)}>
+                          <a
+                            href={toExternalPlayerUrl(
+                              leadItem.link,
+                              playerPlatform
+                            )}
+                          >
                             {leadItem.title}
                           </a>
                         ) : (
@@ -667,15 +694,20 @@ export default function Dashboard() {
                     {leadItem.link && (
                       <div className="lead-footer">
                         <span>NO. 01</span>
-                        {isAndroid &&
-                        youtubeInNewPipe &&
+                        {externalPlayer &&
+                        playerPlatform !== "ios" &&
                         isYouTubeItem(leadItem) ? (
                           <span className="lead-actions">
                             <a
                               className="read-link newpipe-link"
-                              href={toNewPipeIntentUrl(leadItem.link)}
+                              href={toExternalPlayerUrl(
+                                leadItem.link,
+                                playerPlatform
+                              )}
                             >
-                              Open in NewPipe →
+                              {playerPlatform === "android"
+                                ? "Open in NewPipe →"
+                                : "Play in MPV →"}
                             </a>
                             <a
                               className="yt-web-link"
@@ -705,9 +737,9 @@ export default function Dashboard() {
                       const meta =
                         CATEGORY_META[item.category] || CATEGORY_META.website;
                       const num = String(idx + 2).padStart(2, "0");
-                      const useNewPipe =
-                        isAndroid &&
-                        youtubeInNewPipe &&
+                      const useExternal =
+                        externalPlayer &&
+                        playerPlatform !== "ios" &&
                         isYouTubeItem(item) &&
                         Boolean(item.link);
                       return (
@@ -730,9 +762,13 @@ export default function Dashboard() {
                               >
                                 {formatRelativeTime(item.publishedAt)}
                               </time>
-                              {useNewPipe && (
+                              {useExternal && (
                                 <>
-                                  <span className="newpipe-tag">NEWPIPE</span>
+                                  <span className="newpipe-tag">
+                                    {playerPlatform === "android"
+                                      ? "NEWPIPE"
+                                      : "MPV"}
+                                  </span>
                                   <a
                                     className="yt-web-link"
                                     href={item.link}
@@ -746,8 +782,13 @@ export default function Dashboard() {
                             </div>
                             <h3 className="dispatch-title">
                               {item.link ? (
-                                useNewPipe ? (
-                                  <a href={toNewPipeIntentUrl(item.link)}>
+                                useExternal ? (
+                                  <a
+                                    href={toExternalPlayerUrl(
+                                      item.link,
+                                      playerPlatform
+                                    )}
+                                  >
                                     {item.title}
                                   </a>
                                 ) : (
