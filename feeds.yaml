@@ -2,6 +2,12 @@ title: My Universal RSS Feed
 description: Combined feed from GitHub, YouTube, Hugging Face, websites, and Instagram
 max_items: 150
 feeds:
+  - id: youtube-cleo-abram-sija
+    name: Cleo Abram
+    category: youtube
+    type: rss
+    url: https://www.youtube.com/feeds/videos.xml?channel_id=UC415bOPUcGSamy543abLmRA
+    enabled: true
   - id: youtube-becca-farsace-048o
     name: Becca Farsace
     category: youtube
