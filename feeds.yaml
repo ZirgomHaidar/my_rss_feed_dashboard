@@ -2,6 +2,12 @@ title: My Universal RSS Feed
 description: Combined feed from GitHub, YouTube, Hugging Face, websites, and Instagram
 max_items: 150
 feeds:
+  - id: website-omarchy-update-579i
+    name: Omarchy Update
+    category: website
+    type: rss
+    url: https://omarchy.org/news/rss.xml
+    enabled: true
   - id: instagram-arjay-the-dev-b73l
     name: Arjay_the_dev
     category: instagram
