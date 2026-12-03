@@ -2,6 +2,12 @@ title: My Universal RSS Feed
 description: Combined feed from GitHub, YouTube, Hugging Face, websites, and Instagram
 max_items: 150
 feeds:
+  - id: instagram-arjay-the-dev-b73l
+    name: Arjay_the_dev
+    category: instagram
+    type: rss
+    url: https://rss.app/feeds/ZB8wzkxcheOntDXs.xml
+    enabled: true
   - id: youtube-wvfrm-podcast-67fy
     name: WVFRM Podcast
     category: youtube
