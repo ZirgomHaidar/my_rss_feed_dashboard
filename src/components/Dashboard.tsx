@@ -427,11 +427,33 @@ export default function Dashboard() {
     }
   };
 
-  const timelineSources = useMemo(() => {
-    const set = new Set<string>();
-    for (const item of items) set.add(item.source);
-    return Array.from(set).sort();
-  }, [items]);
+  const timelineSourceEntries = useMemo(() => {
+    const map = new Map<
+      string,
+      { name: string; category: FeedCategory; count: number }
+    >();
+    for (const f of feeds) {
+      if (f.enabled && (timelineCat === "all" || f.category === timelineCat)) {
+        map.set(f.name, { name: f.name, category: f.category, count: 0 });
+      }
+    }
+    for (const item of items) {
+      if (timelineCat !== "all" && item.category !== timelineCat) continue;
+      const existing = map.get(item.source);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(item.source, {
+          name: item.source,
+          category: item.category,
+          count: 1,
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+  }, [feeds, items, timelineCat]);
 
   const timelineCategoryCounts = useMemo(() => {
     const counts: Record<FeedCategory, number> = {
@@ -507,12 +529,13 @@ export default function Dashboard() {
     categoryInput === "github" ||
     (categoryInput === "auto" && urlInput.toLowerCase().includes("github.com"));
 
-  const activeCategory = tab === "timeline" ? timelineCat : sourcesCat;
-  const setActiveCategory =
-    tab === "timeline" ? setTimelineCat : setSourcesCat;
-  const activeCounts =
-    tab === "timeline" ? timelineCategoryCounts : sourceCategoryCounts;
-  const activeTotal = tab === "timeline" ? items.length : feeds.length;
+  const timelineVisibleTotal = useMemo(
+    () =>
+      timelineCat === "all"
+        ? items.length
+        : timelineCategoryCounts[timelineCat] || 0,
+    [items.length, timelineCat, timelineCategoryCounts]
+  );
 
   const leadItem = filteredItems[0] || null;
   const restItems = filteredItems.slice(1);
@@ -616,27 +639,52 @@ export default function Dashboard() {
 
           <div className="rail-section">
             <h2 className="rail-heading">Section Index</h2>
-            <div className="ledger-list">
-              <button
-                type="button"
-                className={`ledger-btn ${activeCategory === "all" ? "ledger-btn-active" : ""}`}
-                onClick={() => setActiveCategory("all")}
-              >
-                <span>All Sections</span>
-                <span className="mono-count">{activeTotal}</span>
-              </button>
-              {CATEGORIES.map((cat) => (
+            {tab === "timeline" ? (
+              <div className="ledger-list">
                 <button
-                  key={cat}
                   type="button"
-                  className={`ledger-btn ${activeCategory === cat ? "ledger-btn-active" : ""}`}
-                  onClick={() => setActiveCategory(cat)}
+                  className={`ledger-btn ${timelineSource === "all" ? "ledger-btn-active" : ""}`}
+                  onClick={() => setTimelineSource("all")}
                 >
-                  <span>{CATEGORY_META[cat].label}</span>
-                  <span className="mono-count">{activeCounts[cat]}</span>
+                  <span className="ledger-name">All Sections</span>
+                  <span className="mono-count">{timelineVisibleTotal}</span>
                 </button>
-              ))}
-            </div>
+                {timelineSourceEntries.map((src) => (
+                  <button
+                    key={src.name}
+                    type="button"
+                    className={`ledger-btn ${timelineSource === src.name ? "ledger-btn-active" : ""}`}
+                    onClick={() => setTimelineSource(src.name)}
+                    title={src.name}
+                  >
+                    <span className="ledger-name">{src.name}</span>
+                    <span className="mono-count">{src.count}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="ledger-list">
+                <button
+                  type="button"
+                  className={`ledger-btn ${sourcesCat === "all" ? "ledger-btn-active" : ""}`}
+                  onClick={() => setSourcesCat("all")}
+                >
+                  <span className="ledger-name">All Sections</span>
+                  <span className="mono-count">{feeds.length}</span>
+                </button>
+                {CATEGORIES.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    className={`ledger-btn ${sourcesCat === cat ? "ledger-btn-active" : ""}`}
+                    onClick={() => setSourcesCat(cat)}
+                  >
+                    <span className="ledger-name">{CATEGORY_META[cat].label}</span>
+                    <span className="mono-count">{sourceCategoryCounts[cat]}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="rail-section rail-playback">
@@ -693,14 +741,17 @@ export default function Dashboard() {
                 />
                 <select
                   className="select"
-                  value={timelineSource}
-                  onChange={(e) => setTimelineSource(e.target.value)}
-                  aria-label="Filter by source"
+                  value={timelineCat}
+                  onChange={(e) => {
+                    setTimelineCat(e.target.value as FeedCategory | "all");
+                    setTimelineSource("all");
+                  }}
+                  aria-label="Filter by category"
                 >
-                  <option value="all">All sources ({timelineSources.length})</option>
-                  {timelineSources.map((src) => (
-                    <option key={src} value={src}>
-                      {src}
+                  <option value="all">All categories ({items.length})</option>
+                  {CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {CATEGORY_META[cat].label} ({timelineCategoryCounts[cat]})
                     </option>
                   ))}
                 </select>

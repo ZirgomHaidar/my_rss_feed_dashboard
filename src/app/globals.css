@@ -432,12 +432,29 @@ select {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  max-height: 340px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.ledger-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.ledger-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ledger-list::-webkit-scrollbar-thumb {
+  background: var(--rule);
 }
 
 .ledger-btn {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: var(--space-2);
   width: 100%;
   padding: 0.45rem 0.55rem;
   border: none;
@@ -448,6 +465,13 @@ select {
   color: var(--ink-muted);
   cursor: pointer;
   transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.ledger-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ledger-btn:hover {
@@ -1003,10 +1027,12 @@ select {
     flex-direction: row;
     flex-wrap: wrap;
     gap: 0.35rem;
+    max-height: 180px;
   }
 
   .ledger-btn {
     width: auto;
+    max-width: 100%;
     border: 1px solid var(--rule);
     border-left-width: 1px;
     padding: 0.35rem 0.6rem;
