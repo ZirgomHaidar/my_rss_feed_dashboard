@@ -714,6 +714,43 @@ select {
   max-width: 72ch;
 }
 
+/* Read / Visited State */
+.is-read .lead-title,
+.is-read .lead-deck,
+.is-read .dispatch-title,
+.is-read .dispatch-summary {
+  opacity: 0.54;
+  color: var(--ink-muted);
+}
+
+.read-stamp {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  padding: 0.06rem 0.38rem;
+  border: 1px solid var(--success);
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.btn-inline-read {
+  margin-left: auto;
+  border: none;
+  background: transparent;
+  padding: 0.1rem 0.25rem;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.7rem;
+  color: var(--ink-faint);
+  cursor: pointer;
+  transition: color 0.12s ease;
+}
+
+.btn-inline-read:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
 /* Source Desk (Add + Manage) */
 .desk-panel {
   background: var(--paper-elevated);

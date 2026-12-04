@@ -81,11 +81,13 @@ export default function Dashboard() {
   const [items, setItems] = useState<TimelineItem[]>([]);
   const [lastBuilt, setLastBuilt] = useState<string | null>(null);
   const [loadingTimeline, setLoadingTimeline] = useState(true);
+  const [readIds, setReadIds] = useState<string[]>([]);
 
   // Filters
   const [timelineCat, setTimelineCat] = useState<FeedCategory | "all">("all");
   const [timelineSource, setTimelineSource] = useState<string>("all");
   const [timelineSearch, setTimelineSearch] = useState("");
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [sourcesCat, setSourcesCat] = useState<FeedCategory | "all">("all");
   const [sourcesSearch, setSourcesSearch] = useState("");
 
@@ -189,10 +191,82 @@ export default function Dashboard() {
     }
   }, []);
 
+  const loadReadState = useCallback(async () => {
+    try {
+      const cached = localStorage.getItem("wire-read-ids");
+      if (cached) {
+        const parsed = JSON.parse(cached) as unknown;
+        if (Array.isArray(parsed)) {
+          setReadIds(parsed.filter((x): x is string => typeof x === "string"));
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    try {
+      const res = await fetch("/api/read", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as { readIds?: string[] };
+      if (Array.isArray(data.readIds)) {
+        setReadIds(data.readIds);
+        try {
+          localStorage.setItem("wire-read-ids", JSON.stringify(data.readIds));
+        } catch {
+          // Ignore storage errors
+        }
+      }
+    } catch {
+      // Keep local cache if offline
+    }
+  }, []);
+
+  const setItemRead = async (
+    itemId: string,
+    read: boolean,
+    notifyOnError = false
+  ) => {
+    setReadIds((prev) => {
+      const next = read
+        ? Array.from(new Set([...prev, itemId])).slice(-500)
+        : prev.filter((id) => id !== itemId);
+      try {
+        localStorage.setItem("wire-read-ids", JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+
+    try {
+      const res = await fetch("/api/read", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: [itemId], read }),
+        keepalive: true,
+      });
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errData.error || "Failed to sync read state");
+      }
+    } catch (err) {
+      if (notifyOnError) {
+        setToast({
+          kind: "error",
+          text:
+            err instanceof Error
+              ? err.message
+              : "Could not sync read state to GitHub.",
+        });
+      }
+    }
+  };
+
   useEffect(() => {
     void loadFeeds();
     void loadTimeline();
-  }, [loadFeeds, loadTimeline]);
+    void loadReadState();
+  }, [loadFeeds, loadTimeline, loadReadState]);
 
   const resolvedEndpoint = feedXmlUrl || "/feed.xml";
 
@@ -387,10 +461,18 @@ export default function Dashboard() {
     return counts;
   }, [feeds]);
 
+  const readSet = useMemo(() => new Set(readIds), [readIds]);
+
+  const unreadCount = useMemo(
+    () => items.filter((item) => !readSet.has(item.id)).length,
+    [items, readSet]
+  );
+
   const filteredItems = useMemo(() => {
     const q = timelineSearch.trim().toLowerCase();
     return items
       .filter((item) => {
+        if (unreadOnly && readSet.has(item.id)) return false;
         if (timelineCat !== "all" && item.category !== timelineCat) return false;
         if (timelineSource !== "all" && item.source !== timelineSource) return false;
         if (
@@ -404,7 +486,7 @@ export default function Dashboard() {
         return true;
       })
       .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
-  }, [items, timelineCat, timelineSource, timelineSearch]);
+  }, [items, unreadOnly, readSet, timelineCat, timelineSource, timelineSearch]);
 
   const filteredFeeds = useMemo(() => {
     const q = sourcesSearch.trim().toLowerCase();
@@ -622,6 +704,14 @@ export default function Dashboard() {
                     </option>
                   ))}
                 </select>
+                <button
+                  type="button"
+                  className={`btn ${unreadOnly ? "btn-press" : ""}`}
+                  aria-pressed={unreadOnly}
+                  onClick={() => setUnreadOnly((v) => !v)}
+                >
+                  Unread Only ({unreadCount})
+                </button>
               </div>
 
               {loadingTimeline ? (
@@ -646,7 +736,9 @@ export default function Dashboard() {
                 </div>
               ) : (
                 <>
-                  <article className="lead-story">
+                  <article
+                    className={`lead-story ${readSet.has(leadItem.id) ? "is-read" : ""}`}
+                  >
                     <div className="lead-kicker">
                       <span className="lead-flag">Lead Dispatch</span>
                       <span>•</span>
@@ -658,6 +750,22 @@ export default function Dashboard() {
                       <time dateTime={leadItem.publishedAt}>
                         {formatRelativeTime(leadItem.publishedAt)}
                       </time>
+                      {readSet.has(leadItem.id) && (
+                        <span className="read-stamp">READ</span>
+                      )}
+                      <button
+                        type="button"
+                        className="btn-inline-read"
+                        onClick={() =>
+                          void setItemRead(
+                            leadItem.id,
+                            !readSet.has(leadItem.id),
+                            true
+                          )
+                        }
+                      >
+                        {readSet.has(leadItem.id) ? "Mark unread" : "Mark read"}
+                      </button>
                     </div>
 
                     <h2 className="lead-title">
@@ -670,6 +778,7 @@ export default function Dashboard() {
                               leadItem.link,
                               playerPlatform
                             )}
+                            onClick={() => void setItemRead(leadItem.id, true)}
                           >
                             {leadItem.title}
                           </a>
@@ -678,6 +787,7 @@ export default function Dashboard() {
                             href={leadItem.link}
                             target="_blank"
                             rel="noreferrer"
+                            onClick={() => void setItemRead(leadItem.id, true)}
                           >
                             {leadItem.title}
                           </a>
@@ -704,6 +814,7 @@ export default function Dashboard() {
                                 leadItem.link,
                                 playerPlatform
                               )}
+                              onClick={() => void setItemRead(leadItem.id, true)}
                             >
                               {playerPlatform === "android"
                                 ? "Open in NewPipe →"
@@ -714,6 +825,7 @@ export default function Dashboard() {
                               href={leadItem.link}
                               target="_blank"
                               rel="noreferrer"
+                              onClick={() => void setItemRead(leadItem.id, true)}
                             >
                               YouTube ↗
                             </a>
@@ -724,6 +836,7 @@ export default function Dashboard() {
                             href={leadItem.link}
                             target="_blank"
                             rel="noreferrer"
+                            onClick={() => void setItemRead(leadItem.id, true)}
                           >
                             Open Original Dispatch →
                           </a>
@@ -737,13 +850,17 @@ export default function Dashboard() {
                       const meta =
                         CATEGORY_META[item.category] || CATEGORY_META.website;
                       const num = String(idx + 2).padStart(2, "0");
+                      const isRead = readSet.has(item.id);
                       const useExternal =
                         externalPlayer &&
                         playerPlatform !== "ios" &&
                         isYouTubeItem(item) &&
                         Boolean(item.link);
                       return (
-                        <article key={item.id} className="dispatch-row">
+                        <article
+                          key={item.id}
+                          className={`dispatch-row ${isRead ? "is-read" : ""}`}
+                        >
                           <div className="dispatch-num" aria-hidden="true">
                             {num}
                           </div>
@@ -774,11 +891,24 @@ export default function Dashboard() {
                                     href={item.link}
                                     target="_blank"
                                     rel="noreferrer"
+                                    onClick={() => void setItemRead(item.id, true)}
                                   >
                                     YT ↗
                                   </a>
                                 </>
                               )}
+                              {isRead && (
+                                <span className="read-stamp">READ</span>
+                              )}
+                              <button
+                                type="button"
+                                className="btn-inline-read"
+                                onClick={() =>
+                                  void setItemRead(item.id, !isRead, true)
+                                }
+                              >
+                                {isRead ? "Mark unread" : "Mark read"}
+                              </button>
                             </div>
                             <h3 className="dispatch-title">
                               {item.link ? (
@@ -788,6 +918,7 @@ export default function Dashboard() {
                                       item.link,
                                       playerPlatform
                                     )}
+                                    onClick={() => void setItemRead(item.id, true)}
                                   >
                                     {item.title}
                                   </a>
@@ -796,6 +927,7 @@ export default function Dashboard() {
                                     href={item.link}
                                     target="_blank"
                                     rel="noreferrer"
+                                    onClick={() => void setItemRead(item.id, true)}
                                   >
                                     {item.title}
                                   </a>
