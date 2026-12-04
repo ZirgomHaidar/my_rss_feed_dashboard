@@ -83,9 +83,16 @@ export default function Dashboard() {
   const [loadingTimeline, setLoadingTimeline] = useState(true);
   const [readIds, setReadIds] = useState<string[]>([]);
   const readIdsRef = useRef<string[]>([]);
-  const readSyncChainRef = useRef<Promise<void>>(Promise.resolve());
-  const pendingSyncCountRef = useRef(0);
-  const unsyncedReadIdsRef = useRef<Set<string>>(new Set());
+  const pendingReadOpsRef = useRef<{
+    adds: Set<string>;
+    removes: Set<string>;
+  }>({ adds: new Set(), removes: new Set() });
+  const inFlightOpsRef = useRef<{
+    adds: Set<string>;
+    removes: Set<string>;
+  }>({ adds: new Set(), removes: new Set() });
+  const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushingReadRef = useRef<Promise<void> | null>(null);
   const lastReadSyncFetchRef = useRef(0);
 
   // Filters
@@ -292,15 +299,37 @@ export default function Dashboard() {
     }
   }, []);
 
+  const mergePendingReadIds = useCallback((base: string[]) => {
+    const pending = pendingReadOpsRef.current;
+    const inFlight = inFlightOpsRef.current;
+
+    const removeSet = new Set<string>(pending.removes);
+    for (const id of inFlight.removes) {
+      if (!pending.adds.has(id)) removeSet.add(id);
+    }
+
+    const addList: string[] = [];
+    for (const id of inFlight.adds) {
+      if (!pending.removes.has(id)) addList.push(id);
+    }
+    for (const id of pending.adds) {
+      addList.push(id);
+    }
+
+    return Array.from(
+      new Set([...base.filter((id) => !removeSet.has(id)), ...addList])
+    ).slice(-500);
+  }, []);
+
   const loadReadState = useCallback(async () => {
     try {
       const cached = localStorage.getItem("wire-read-ids");
       if (cached) {
         const parsed = JSON.parse(cached) as unknown;
         if (Array.isArray(parsed)) {
-          const cleaned = parsed
-            .filter((x): x is string => typeof x === "string")
-            .slice(-500);
+          const cleaned = mergePendingReadIds(
+            parsed.filter((x): x is string => typeof x === "string")
+          );
           readIdsRef.current = cleaned;
           setReadIds(cleaned);
         }
@@ -309,25 +338,109 @@ export default function Dashboard() {
       // Ignore storage errors
     }
 
-    if (pendingSyncCountRef.current > 0) return;
     lastReadSyncFetchRef.current = Date.now();
 
     try {
       const res = await fetch("/api/read", { cache: "no-store" });
-      if (!res.ok || pendingSyncCountRef.current > 0) return;
+      if (!res.ok) return;
       const data = (await res.json()) as { readIds?: string[] };
       if (Array.isArray(data.readIds)) {
-        applyReadIds(data.readIds);
+        applyReadIds(mergePendingReadIds(data.readIds));
       }
     } catch {
       // Keep local cache if offline
     }
-  }, [applyReadIds]);
+  }, [applyReadIds, mergePendingReadIds]);
+
+  const flushReadOps = useCallback((notifyOnError = false) => {
+    if (flushTimerRef.current) {
+      clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
+    }
+    if (flushingReadRef.current) {
+      return flushingReadRef.current;
+    }
+
+    const run = async () => {
+      try {
+        while (
+          pendingReadOpsRef.current.adds.size > 0 ||
+          pendingReadOpsRef.current.removes.size > 0
+        ) {
+          const batchAdds = Array.from(pendingReadOpsRef.current.adds);
+          const batchRemoves = Array.from(pendingReadOpsRef.current.removes);
+          pendingReadOpsRef.current.adds.clear();
+          pendingReadOpsRef.current.removes.clear();
+
+          inFlightOpsRef.current = {
+            adds: new Set(batchAdds),
+            removes: new Set(batchRemoves),
+          };
+
+          const sendBatch = async (ids: string[], read: boolean) => {
+            const res = await fetch("/api/read", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ ids, read }),
+              keepalive: true,
+            });
+            if (!res.ok) {
+              const errData = (await res.json().catch(() => ({}))) as {
+                error?: string;
+              };
+              throw new Error(errData.error || "Failed to sync read state");
+            }
+          };
+
+          try {
+            if (batchAdds.length > 0) {
+              await sendBatch(batchAdds, true);
+              inFlightOpsRef.current.adds.clear();
+            }
+            if (batchRemoves.length > 0) {
+              await sendBatch(batchRemoves, false);
+              inFlightOpsRef.current.removes.clear();
+            }
+          } catch (err) {
+            // Re-queue unsynced IDs unless overridden by a newer user action
+            for (const id of inFlightOpsRef.current.adds) {
+              if (!pendingReadOpsRef.current.removes.has(id)) {
+                pendingReadOpsRef.current.adds.add(id);
+              }
+            }
+            for (const id of inFlightOpsRef.current.removes) {
+              if (!pendingReadOpsRef.current.adds.has(id)) {
+                pendingReadOpsRef.current.removes.add(id);
+              }
+            }
+            inFlightOpsRef.current = { adds: new Set(), removes: new Set() };
+
+            if (notifyOnError) {
+              setToast({
+                kind: "error",
+                text:
+                  err instanceof Error
+                    ? err.message
+                    : "Could not sync read state to GitHub.",
+              });
+            }
+            break;
+          }
+        }
+      } finally {
+        inFlightOpsRef.current = { adds: new Set(), removes: new Set() };
+        flushingReadRef.current = null;
+      }
+    };
+
+    const promise = run();
+    flushingReadRef.current = promise;
+    return promise;
+  }, []);
 
   const setItemRead = useCallback(
     async (itemId: string, read: boolean, notifyOnError = false) => {
       if (!itemId) return;
-      // Avoid duplicate network writes when capture pointer/click and React onClick both fire
       if (read && !notifyOnError && readIdsRef.current.includes(itemId)) {
         return;
       }
@@ -339,60 +452,27 @@ export default function Dashboard() {
       applyReadIds(next);
 
       if (read) {
-        unsyncedReadIdsRef.current.add(itemId);
+        pendingReadOpsRef.current.removes.delete(itemId);
+        pendingReadOpsRef.current.adds.add(itemId);
       } else {
-        unsyncedReadIdsRef.current.delete(itemId);
+        pendingReadOpsRef.current.adds.delete(itemId);
+        pendingReadOpsRef.current.removes.add(itemId);
       }
-      pendingSyncCountRef.current += 1;
 
-      const task = readSyncChainRef.current.then(async () => {
-        if (read) {
-          unsyncedReadIdsRef.current.delete(itemId);
-        }
-        try {
-          const res = await fetch("/api/read", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ids: [itemId], read }),
-            keepalive: true,
-          });
-          if (!res.ok) {
-            const errData = (await res.json().catch(() => ({}))) as {
-              error?: string;
-            };
-            throw new Error(errData.error || "Failed to sync read state");
-          }
-        } catch (err) {
-          if (
-            typeof navigator !== "undefined" &&
-            typeof navigator.sendBeacon === "function" &&
-            document.visibilityState === "hidden"
-          ) {
-            const blob = new Blob([JSON.stringify({ ids: [itemId], read })], {
-              type: "application/json",
-            });
-            navigator.sendBeacon("/api/read", blob);
-          } else if (notifyOnError) {
-            setToast({
-              kind: "error",
-              text:
-                err instanceof Error
-                  ? err.message
-                  : "Could not sync read state to GitHub.",
-            });
-          }
-        } finally {
-          pendingSyncCountRef.current = Math.max(
-            0,
-            pendingSyncCountRef.current - 1
-          );
-        }
-      });
+      if (notifyOnError) {
+        await flushReadOps(true);
+        return;
+      }
 
-      readSyncChainRef.current = task;
-      await task;
+      if (flushTimerRef.current) {
+        clearTimeout(flushTimerRef.current);
+      }
+      flushTimerRef.current = setTimeout(() => {
+        flushTimerRef.current = null;
+        void flushReadOps(false);
+      }, 150);
     },
-    [applyReadIds]
+    [applyReadIds, flushReadOps]
   );
 
   useEffect(() => {
@@ -409,23 +489,26 @@ export default function Dashboard() {
       button: number;
       x: number;
       y: number;
+      time: number;
     } | null = null;
 
-    const findDispatchAnchor = (target: EventTarget | null) => {
+    const findDispatchLink = (target: EventTarget | null) => {
       if (!(target instanceof Element)) return null;
-      const anchor = target.closest("a[href]");
+      const anchor = target.closest("a[data-dispatch-link][href]");
       if (!(anchor instanceof HTMLAnchorElement)) return null;
-      const id = anchor.closest("[data-dispatch-id]")?.getAttribute("data-dispatch-id");
+      const id = anchor
+        .closest("[data-dispatch-id]")
+        ?.getAttribute("data-dispatch-id");
       if (!id) return null;
       return { id, anchor };
     };
 
     const onPointerDownCapture = (e: PointerEvent) => {
-      if (e.button !== 0 && e.button !== 1) {
+      if ((e.button !== 0 && e.button !== 1) || e.altKey) {
         pendingPointer = null;
         return;
       }
-      const match = findDispatchAnchor(e.target);
+      const match = findDispatchLink(e.target);
       pendingPointer = match
         ? {
             id: match.id,
@@ -433,6 +516,7 @@ export default function Dashboard() {
             button: e.button,
             x: e.clientX,
             y: e.clientY,
+            time: Date.now(),
           }
         : null;
     };
@@ -440,41 +524,81 @@ export default function Dashboard() {
     const onPointerUpCapture = (e: PointerEvent) => {
       const pending = pendingPointer;
       pendingPointer = null;
-      if (!pending || e.button !== pending.button) return;
+      if (!pending || e.button !== pending.button || e.altKey) return;
       if (Math.hypot(e.clientX - pending.x, e.clientY - pending.y) > 8) return;
-      const match = findDispatchAnchor(e.target);
+      const match = findDispatchLink(e.target);
       if (match && match.anchor === pending.anchor) {
         void setItemRead(pending.id, true);
       }
     };
 
+    const onBlur = () => {
+      const pending = pendingPointer;
+      pendingPointer = null;
+      if (!pending) return;
+      if (
+        Date.now() - pending.time < 400 &&
+        document.activeElement === pending.anchor
+      ) {
+        void setItemRead(pending.id, true);
+      }
+    };
+
     const onClickOrAuxClickCapture = (e: MouseEvent) => {
+      if (e.altKey) return;
       if (e.type === "auxclick" && e.button !== 1) return;
       if (e.type === "click" && e.button !== 0) return;
-      const match = findDispatchAnchor(e.target);
+      const match = findDispatchLink(e.target);
       if (match) {
         void setItemRead(match.id, true);
       }
     };
 
     const onPageHide = () => {
-      if (
-        unsyncedReadIdsRef.current.size === 0 ||
-        typeof navigator.sendBeacon !== "function"
-      ) {
-        return;
+      if (flushTimerRef.current) {
+        clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = null;
       }
-      const ids = Array.from(unsyncedReadIdsRef.current);
-      unsyncedReadIdsRef.current.clear();
-      const blob = new Blob([JSON.stringify({ ids, read: true })], {
-        type: "application/json",
-      });
-      navigator.sendBeacon("/api/read", blob);
+      if (typeof navigator.sendBeacon !== "function") return;
+
+      const pending = pendingReadOpsRef.current;
+      const inFlight = inFlightOpsRef.current;
+      const adds = Array.from(
+        new Set([
+          ...Array.from(inFlight.adds).filter((id) => !pending.removes.has(id)),
+          ...pending.adds,
+        ])
+      );
+      const removes = Array.from(
+        new Set([
+          ...Array.from(inFlight.removes).filter((id) => !pending.adds.has(id)),
+          ...pending.removes,
+        ])
+      );
+      pending.adds.clear();
+      pending.removes.clear();
+
+      if (adds.length > 0) {
+        navigator.sendBeacon(
+          "/api/read",
+          new Blob([JSON.stringify({ ids: adds, read: true })], {
+            type: "application/json",
+          })
+        );
+      }
+      if (removes.length > 0) {
+        navigator.sendBeacon(
+          "/api/read",
+          new Blob([JSON.stringify({ ids: removes, read: false })], {
+            type: "application/json",
+          })
+        );
+      }
     };
 
     const onFocusOrVisible = () => {
       if (document.visibilityState !== "visible") return;
-      if (Date.now() - lastReadSyncFetchRef.current < 5000) return;
+      if (Date.now() - lastReadSyncFetchRef.current < 60_000) return;
       void loadReadState();
     };
 
@@ -483,9 +607,9 @@ export default function Dashboard() {
       try {
         const parsed = JSON.parse(e.newValue) as unknown;
         if (Array.isArray(parsed)) {
-          const cleaned = parsed
-            .filter((x): x is string => typeof x === "string")
-            .slice(-500);
+          const cleaned = mergePendingReadIds(
+            parsed.filter((x): x is string => typeof x === "string")
+          );
           readIdsRef.current = cleaned;
           setReadIds(cleaned);
         }
@@ -496,6 +620,7 @@ export default function Dashboard() {
 
     window.addEventListener("pointerdown", onPointerDownCapture, true);
     window.addEventListener("pointerup", onPointerUpCapture, true);
+    window.addEventListener("blur", onBlur);
     window.addEventListener("click", onClickOrAuxClickCapture, true);
     window.addEventListener("auxclick", onClickOrAuxClickCapture, true);
     window.addEventListener("pagehide", onPageHide);
@@ -504,8 +629,13 @@ export default function Dashboard() {
     window.addEventListener("storage", onStorage);
 
     return () => {
+      if (flushTimerRef.current) {
+        clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = null;
+      }
       window.removeEventListener("pointerdown", onPointerDownCapture, true);
       window.removeEventListener("pointerup", onPointerUpCapture, true);
+      window.removeEventListener("blur", onBlur);
       window.removeEventListener("click", onClickOrAuxClickCapture, true);
       window.removeEventListener("auxclick", onClickOrAuxClickCapture, true);
       window.removeEventListener("pagehide", onPageHide);
@@ -513,7 +643,7 @@ export default function Dashboard() {
       document.removeEventListener("visibilitychange", onFocusOrVisible);
       window.removeEventListener("storage", onStorage);
     };
-  }, [loadReadState, setItemRead]);
+  }, [loadReadState, mergePendingReadIds, setItemRead]);
 
   const resolvedEndpoint = feedXmlUrl || "/feed.xml";
 
@@ -1215,20 +1345,20 @@ export default function Dashboard() {
                         playerPlatform !== "ios" &&
                         isYouTubeItem(leadItem) ? (
                           <a
+                            data-dispatch-link="true"
                             href={toExternalPlayerUrl(
                               leadItem.link,
                               playerPlatform
                             )}
-                            onClick={() => void setItemRead(leadItem.id, true)}
                           >
                             {leadItem.title}
                           </a>
                         ) : (
                           <a
+                            data-dispatch-link="true"
                             href={leadItem.link}
                             target="_blank"
                             rel="noreferrer"
-                            onClick={() => void setItemRead(leadItem.id, true)}
                           >
                             {leadItem.title}
                           </a>
@@ -1250,34 +1380,34 @@ export default function Dashboard() {
                         isYouTubeItem(leadItem) ? (
                           <span className="lead-actions">
                             <a
+                              data-dispatch-link="true"
                               className="read-link newpipe-link"
                               href={toExternalPlayerUrl(
                                 leadItem.link,
                                 playerPlatform
                               )}
-                              onClick={() => void setItemRead(leadItem.id, true)}
                             >
                               {playerPlatform === "android"
                                 ? "Open in NewPipe →"
                                 : "Play in MPV →"}
                             </a>
                             <a
+                              data-dispatch-link="true"
                               className="yt-web-link"
                               href={leadItem.link}
                               target="_blank"
                               rel="noreferrer"
-                              onClick={() => void setItemRead(leadItem.id, true)}
                             >
                               YouTube ↗
                             </a>
                           </span>
                         ) : (
                           <a
+                            data-dispatch-link="true"
                             className="read-link"
                             href={leadItem.link}
                             target="_blank"
                             rel="noreferrer"
-                            onClick={() => void setItemRead(leadItem.id, true)}
                           >
                             Open Original Dispatch →
                           </a>
@@ -1329,11 +1459,11 @@ export default function Dashboard() {
                                       : "MPV"}
                                   </span>
                                   <a
+                                    data-dispatch-link="true"
                                     className="yt-web-link"
                                     href={item.link}
                                     target="_blank"
                                     rel="noreferrer"
-                                    onClick={() => void setItemRead(item.id, true)}
                                   >
                                     YT ↗
                                   </a>
@@ -1356,20 +1486,20 @@ export default function Dashboard() {
                               {item.link ? (
                                 useExternal ? (
                                   <a
+                                    data-dispatch-link="true"
                                     href={toExternalPlayerUrl(
                                       item.link,
                                       playerPlatform
                                     )}
-                                    onClick={() => void setItemRead(item.id, true)}
                                   >
                                     {item.title}
                                   </a>
                                 ) : (
                                   <a
+                                    data-dispatch-link="true"
                                     href={item.link}
                                     target="_blank"
                                     rel="noreferrer"
-                                    onClick={() => void setItemRead(item.id, true)}
                                   >
                                     {item.title}
                                   </a>
