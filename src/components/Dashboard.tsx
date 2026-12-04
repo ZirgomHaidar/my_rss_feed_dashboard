@@ -82,6 +82,11 @@ export default function Dashboard() {
   const [lastBuilt, setLastBuilt] = useState<string | null>(null);
   const [loadingTimeline, setLoadingTimeline] = useState(true);
   const [readIds, setReadIds] = useState<string[]>([]);
+  const readIdsRef = useRef<string[]>([]);
+  const readSyncChainRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingSyncCountRef = useRef(0);
+  const unsyncedReadIdsRef = useRef<Set<string>>(new Set());
+  const lastReadSyncFetchRef = useRef(0);
 
   // Filters
   const [timelineCat, setTimelineCat] = useState<FeedCategory | "all">("all");
@@ -276,82 +281,239 @@ export default function Dashboard() {
     }
   }, []);
 
+  const applyReadIds = useCallback((next: string[]) => {
+    const trimmed = next.slice(-500);
+    readIdsRef.current = trimmed;
+    setReadIds(trimmed);
+    try {
+      localStorage.setItem("wire-read-ids", JSON.stringify(trimmed));
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
   const loadReadState = useCallback(async () => {
     try {
       const cached = localStorage.getItem("wire-read-ids");
       if (cached) {
         const parsed = JSON.parse(cached) as unknown;
         if (Array.isArray(parsed)) {
-          setReadIds(parsed.filter((x): x is string => typeof x === "string"));
+          const cleaned = parsed
+            .filter((x): x is string => typeof x === "string")
+            .slice(-500);
+          readIdsRef.current = cleaned;
+          setReadIds(cleaned);
         }
       }
     } catch {
       // Ignore storage errors
     }
 
+    if (pendingSyncCountRef.current > 0) return;
+    lastReadSyncFetchRef.current = Date.now();
+
     try {
       const res = await fetch("/api/read", { cache: "no-store" });
-      if (!res.ok) return;
+      if (!res.ok || pendingSyncCountRef.current > 0) return;
       const data = (await res.json()) as { readIds?: string[] };
       if (Array.isArray(data.readIds)) {
-        setReadIds(data.readIds);
-        try {
-          localStorage.setItem("wire-read-ids", JSON.stringify(data.readIds));
-        } catch {
-          // Ignore storage errors
-        }
+        applyReadIds(data.readIds);
       }
     } catch {
       // Keep local cache if offline
     }
-  }, []);
+  }, [applyReadIds]);
 
-  const setItemRead = async (
-    itemId: string,
-    read: boolean,
-    notifyOnError = false
-  ) => {
-    setReadIds((prev) => {
+  const setItemRead = useCallback(
+    async (itemId: string, read: boolean, notifyOnError = false) => {
+      if (!itemId) return;
+      // Avoid duplicate network writes when capture pointer/click and React onClick both fire
+      if (read && !notifyOnError && readIdsRef.current.includes(itemId)) {
+        return;
+      }
+
+      const prev = readIdsRef.current;
       const next = read
         ? Array.from(new Set([...prev, itemId])).slice(-500)
         : prev.filter((id) => id !== itemId);
-      try {
-        localStorage.setItem("wire-read-ids", JSON.stringify(next));
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
+      applyReadIds(next);
 
-    try {
-      const res = await fetch("/api/read", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: [itemId], read }),
-        keepalive: true,
+      if (read) {
+        unsyncedReadIdsRef.current.add(itemId);
+      } else {
+        unsyncedReadIdsRef.current.delete(itemId);
+      }
+      pendingSyncCountRef.current += 1;
+
+      const task = readSyncChainRef.current.then(async () => {
+        if (read) {
+          unsyncedReadIdsRef.current.delete(itemId);
+        }
+        try {
+          const res = await fetch("/api/read", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ids: [itemId], read }),
+            keepalive: true,
+          });
+          if (!res.ok) {
+            const errData = (await res.json().catch(() => ({}))) as {
+              error?: string;
+            };
+            throw new Error(errData.error || "Failed to sync read state");
+          }
+        } catch (err) {
+          if (
+            typeof navigator !== "undefined" &&
+            typeof navigator.sendBeacon === "function" &&
+            document.visibilityState === "hidden"
+          ) {
+            const blob = new Blob([JSON.stringify({ ids: [itemId], read })], {
+              type: "application/json",
+            });
+            navigator.sendBeacon("/api/read", blob);
+          } else if (notifyOnError) {
+            setToast({
+              kind: "error",
+              text:
+                err instanceof Error
+                  ? err.message
+                  : "Could not sync read state to GitHub.",
+            });
+          }
+        } finally {
+          pendingSyncCountRef.current = Math.max(
+            0,
+            pendingSyncCountRef.current - 1
+          );
+        }
       });
-      if (!res.ok) {
-        const errData = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errData.error || "Failed to sync read state");
-      }
-    } catch (err) {
-      if (notifyOnError) {
-        setToast({
-          kind: "error",
-          text:
-            err instanceof Error
-              ? err.message
-              : "Could not sync read state to GitHub.",
-        });
-      }
-    }
-  };
+
+      readSyncChainRef.current = task;
+      await task;
+    },
+    [applyReadIds]
+  );
 
   useEffect(() => {
     void loadFeeds();
     void loadTimeline();
     void loadReadState();
   }, [loadFeeds, loadTimeline, loadReadState]);
+
+  // Catch link activations in capture phase so custom link openers or middle-clicks cannot swallow them
+  useEffect(() => {
+    let pendingPointer: {
+      id: string;
+      anchor: HTMLAnchorElement;
+      button: number;
+      x: number;
+      y: number;
+    } | null = null;
+
+    const findDispatchAnchor = (target: EventTarget | null) => {
+      if (!(target instanceof Element)) return null;
+      const anchor = target.closest("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement)) return null;
+      const id = anchor.closest("[data-dispatch-id]")?.getAttribute("data-dispatch-id");
+      if (!id) return null;
+      return { id, anchor };
+    };
+
+    const onPointerDownCapture = (e: PointerEvent) => {
+      if (e.button !== 0 && e.button !== 1) {
+        pendingPointer = null;
+        return;
+      }
+      const match = findDispatchAnchor(e.target);
+      pendingPointer = match
+        ? {
+            id: match.id,
+            anchor: match.anchor,
+            button: e.button,
+            x: e.clientX,
+            y: e.clientY,
+          }
+        : null;
+    };
+
+    const onPointerUpCapture = (e: PointerEvent) => {
+      const pending = pendingPointer;
+      pendingPointer = null;
+      if (!pending || e.button !== pending.button) return;
+      if (Math.hypot(e.clientX - pending.x, e.clientY - pending.y) > 8) return;
+      const match = findDispatchAnchor(e.target);
+      if (match && match.anchor === pending.anchor) {
+        void setItemRead(pending.id, true);
+      }
+    };
+
+    const onClickOrAuxClickCapture = (e: MouseEvent) => {
+      if (e.type === "auxclick" && e.button !== 1) return;
+      if (e.type === "click" && e.button !== 0) return;
+      const match = findDispatchAnchor(e.target);
+      if (match) {
+        void setItemRead(match.id, true);
+      }
+    };
+
+    const onPageHide = () => {
+      if (
+        unsyncedReadIdsRef.current.size === 0 ||
+        typeof navigator.sendBeacon !== "function"
+      ) {
+        return;
+      }
+      const ids = Array.from(unsyncedReadIdsRef.current);
+      unsyncedReadIdsRef.current.clear();
+      const blob = new Blob([JSON.stringify({ ids, read: true })], {
+        type: "application/json",
+      });
+      navigator.sendBeacon("/api/read", blob);
+    };
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastReadSyncFetchRef.current < 5000) return;
+      void loadReadState();
+    };
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== "wire-read-ids" || !e.newValue) return;
+      try {
+        const parsed = JSON.parse(e.newValue) as unknown;
+        if (Array.isArray(parsed)) {
+          const cleaned = parsed
+            .filter((x): x is string => typeof x === "string")
+            .slice(-500);
+          readIdsRef.current = cleaned;
+          setReadIds(cleaned);
+        }
+      } catch {
+        // Ignore malformed storage data
+      }
+    };
+
+    window.addEventListener("pointerdown", onPointerDownCapture, true);
+    window.addEventListener("pointerup", onPointerUpCapture, true);
+    window.addEventListener("click", onClickOrAuxClickCapture, true);
+    window.addEventListener("auxclick", onClickOrAuxClickCapture, true);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+    window.addEventListener("storage", onStorage);
+
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDownCapture, true);
+      window.removeEventListener("pointerup", onPointerUpCapture, true);
+      window.removeEventListener("click", onClickOrAuxClickCapture, true);
+      window.removeEventListener("auxclick", onClickOrAuxClickCapture, true);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [loadReadState, setItemRead]);
 
   const resolvedEndpoint = feedXmlUrl || "/feed.xml";
 
