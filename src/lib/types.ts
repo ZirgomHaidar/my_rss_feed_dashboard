@@ -21,6 +21,8 @@ export interface FeedsConfig {
   title: string;
   description: string;
   max_items: number;
+  per_feed_limit: number;
+  exclude_shorts: boolean;
   feeds: FeedEntry[];
 }
 

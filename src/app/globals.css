@@ -824,6 +824,47 @@ select {
   text-decoration: underline;
 }
 
+/* Keyboard Navigation Selection & Shortcut Bar */
+.is-kb-selected {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+  background: var(--accent-tint);
+}
+
+.dispatch-row.is-kb-selected {
+  padding-left: var(--space-3);
+  padding-right: var(--space-3);
+}
+
+.shortcut-bar {
+  margin: var(--space-5) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--rule);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.72rem;
+  color: var(--ink-faint);
+}
+
+.shortcut-bar code {
+  padding: 0.08rem 0.32rem;
+  border: 1px solid var(--rule);
+  background: var(--paper-sunk);
+  color: var(--ink-muted);
+}
+
+.cap-form {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cap-input {
+  width: 72px;
+  text-align: center;
+  font-family: var(--font-mono), monospace;
+  padding: 0.35rem 0.5rem;
+}
+
 /* Source Desk (Add + Manage) */
 .desk-panel {
   background: var(--paper-elevated);

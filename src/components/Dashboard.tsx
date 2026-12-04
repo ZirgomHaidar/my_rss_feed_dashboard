@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePwaInstall } from "@/components/PwaRegister";
 import {
   CATEGORY_META,
@@ -102,6 +102,13 @@ export default function Dashboard() {
   const [linkSelector, setLinkSelector] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [excludeShorts, setExcludeShorts] = useState(true);
+  const [perFeedLimit, setPerFeedLimit] = useState(10);
+  const [perFeedInput, setPerFeedInput] = useState("10");
+  const [savingSettings, setSavingSettings] = useState(false);
+
   // Global action states
   const { canInstall, triggerInstall } = usePwaInstall();
   const [theme, setTheme] = useState<"dark" | "light">("dark");
@@ -155,6 +162,66 @@ export default function Dashboard() {
     }
   };
 
+  const toggleExcludeShorts = async () => {
+    const next = !excludeShorts;
+    setExcludeShorts(next);
+    setSavingSettings(true);
+    try {
+      const res = await fetch("/api/feeds", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ exclude_shorts: next }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update setting");
+      setToast({
+        kind: "success",
+        text: next
+          ? "YouTube Shorts excluded. Click Rebuild Now to apply."
+          : "YouTube Shorts included. Click Rebuild Now to apply.",
+      });
+    } catch (err) {
+      setExcludeShorts(!next);
+      setToast({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Failed to save setting",
+      });
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleSavePerFeedLimit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = Math.max(0, Math.min(100, Math.floor(Number(perFeedInput) || 0)));
+    setSavingSettings(true);
+    try {
+      const res = await fetch("/api/feeds", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ per_feed_limit: parsed }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update cap");
+      setPerFeedLimit(data.per_feed_limit);
+      setPerFeedInput(String(data.per_feed_limit));
+      setToast({
+        kind: "success",
+        text:
+          data.per_feed_limit === 0
+            ? "Per-source cap disabled (unlimited). Click Rebuild Now to apply."
+            : `Per-source cap set to ${data.per_feed_limit} items. Click Rebuild Now to apply.`,
+      });
+    } catch (err) {
+      setToast({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Failed to save cap",
+      });
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
@@ -175,6 +242,13 @@ export default function Dashboard() {
       setFeeds(data.feeds || []);
       setMode(data.mode || "local");
       setFeedXmlUrl(data.feedXmlUrl || null);
+      if (typeof data.exclude_shorts === "boolean") {
+        setExcludeShorts(data.exclude_shorts);
+      }
+      if (typeof data.per_feed_limit === "number") {
+        setPerFeedLimit(data.per_feed_limit);
+        setPerFeedInput(String(data.per_feed_limit));
+      }
     } catch (err) {
       setToast({
         kind: "error",
@@ -566,6 +640,117 @@ export default function Dashboard() {
   const leadItem = filteredItems[0] || null;
   const restItems = filteredItems.slice(1);
 
+  useEffect(() => {
+    if (tab !== "timeline") return;
+
+    const scrollToItem = (id: string) => {
+      requestAnimationFrame(() => {
+        const el = document.querySelector(
+          `[data-dispatch-id="${CSS.escape(id)}"]`
+        );
+        el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      });
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      const isTyping =
+        tag === "input" ||
+        tag === "textarea" ||
+        tag === "select" ||
+        Boolean(target?.isContentEditable);
+
+      if (e.key === "Escape") {
+        if (document.activeElement === searchInputRef.current) {
+          searchInputRef.current?.blur();
+        } else {
+          setSelectedId(null);
+        }
+        return;
+      }
+
+      if (isTyping) return;
+
+      if (e.key === "/") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        return;
+      }
+
+      if (e.key === "u") {
+        e.preventDefault();
+        setUnreadOnly((v) => !v);
+        return;
+      }
+
+      if (filteredItems.length === 0) return;
+
+      if (e.key === "j" || e.key === "ArrowDown") {
+        e.preventDefault();
+        const curIdx = selectedId
+          ? filteredItems.findIndex((it) => it.id === selectedId)
+          : -1;
+        const nextIdx =
+          curIdx < 0
+            ? 0
+            : Math.min(filteredItems.length - 1, curIdx + 1);
+        const nextId = filteredItems[nextIdx].id;
+        setSelectedId(nextId);
+        scrollToItem(nextId);
+        return;
+      }
+
+      if (e.key === "k" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const curIdx = selectedId
+          ? filteredItems.findIndex((it) => it.id === selectedId)
+          : -1;
+        const nextIdx = curIdx <= 0 ? 0 : curIdx - 1;
+        const nextId = filteredItems[nextIdx].id;
+        setSelectedId(nextId);
+        scrollToItem(nextId);
+        return;
+      }
+
+      const activeItem = selectedId
+        ? filteredItems.find((it) => it.id === selectedId) || null
+        : null;
+      if (!activeItem) return;
+
+      if (e.key === "m") {
+        e.preventDefault();
+        void setItemRead(activeItem.id, !readSet.has(activeItem.id), true);
+        return;
+      }
+
+      if (
+        (e.key === "o" || e.key === "Enter") &&
+        tag !== "button" &&
+        tag !== "a"
+      ) {
+        if (!activeItem.link) return;
+        e.preventDefault();
+        void setItemRead(activeItem.id, true);
+        if (
+          externalPlayer &&
+          playerPlatform !== "ios" &&
+          isYouTubeItem(activeItem)
+        ) {
+          window.location.assign(
+            toExternalPlayerUrl(activeItem.link, playerPlatform)
+          );
+        } else {
+          window.open(activeItem.link, "_blank", "noopener,noreferrer");
+        }
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [tab, filteredItems, selectedId, readSet, externalPlayer, playerPlatform]);
+
   return (
     <div className="shell">
       <header className="masthead">
@@ -773,9 +958,10 @@ export default function Dashboard() {
             <section aria-label="Feed timeline">
               <div className="toolbar">
                 <input
+                  ref={searchInputRef}
                   type="search"
                   className="input input-grow"
-                  placeholder="Search dispatches, repositories, creators..."
+                  placeholder="Search dispatches, repositories, creators... (press /)"
                   value={timelineSearch}
                   onChange={(e) => setTimelineSearch(e.target.value)}
                   aria-label="Search dispatches"
@@ -829,7 +1015,8 @@ export default function Dashboard() {
               ) : (
                 <>
                   <article
-                    className={`lead-story ${readSet.has(leadItem.id) ? "is-read" : ""}`}
+                    data-dispatch-id={leadItem.id}
+                    className={`lead-story ${readSet.has(leadItem.id) ? "is-read" : ""} ${selectedId === leadItem.id ? "is-kb-selected" : ""}`}
                   >
                     <div className="lead-kicker">
                       <span className="lead-flag">Lead Dispatch</span>
@@ -951,7 +1138,8 @@ export default function Dashboard() {
                       return (
                         <article
                           key={item.id}
-                          className={`dispatch-row ${isRead ? "is-read" : ""}`}
+                          data-dispatch-id={item.id}
+                          className={`dispatch-row ${isRead ? "is-read" : ""} ${selectedId === item.id ? "is-kb-selected" : ""}`}
                         >
                           <div className="dispatch-num" aria-hidden="true">
                             {num}
@@ -1036,6 +1224,11 @@ export default function Dashboard() {
                       );
                     })}
                   </div>
+                  <p className="shortcut-bar" aria-label="Keyboard shortcuts">
+                    <code>j</code>/<code>k</code> navigate · <code>o</code>/
+                    <code>Enter</code> open · <code>m</code> read/unread ·{" "}
+                    <code>u</code> unread filter · <code>/</code> search
+                  </p>
                 </>
               )}
             </section>
@@ -1118,6 +1311,56 @@ export default function Dashboard() {
                       >
                         <span className="switch-knob" />
                       </button>
+                    </div>
+
+                    <div className="settings-row">
+                      <div>
+                        <div className="settings-label">Filter YouTube Shorts</div>
+                        <div className="settings-hint">
+                          Skip /shorts/ entries when building the universal feed
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className={`switch ${excludeShorts ? "switch-on" : ""}`}
+                        role="switch"
+                        aria-checked={excludeShorts}
+                        aria-label="Exclude YouTube Shorts from feed"
+                        disabled={savingSettings}
+                        onClick={() => void toggleExcludeShorts()}
+                      >
+                        <span className="switch-knob" />
+                      </button>
+                    </div>
+
+                    <div className="settings-row">
+                      <div>
+                        <div className="settings-label">Per-Source Cap</div>
+                        <div className="settings-hint">
+                          Max items kept per feed ({perFeedLimit === 0 ? "unlimited" : `currently ${perFeedLimit}`})
+                        </div>
+                      </div>
+                      <form
+                        className="cap-form"
+                        onSubmit={(e) => void handleSavePerFeedLimit(e)}
+                      >
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          className="input cap-input"
+                          value={perFeedInput}
+                          onChange={(e) => setPerFeedInput(e.target.value)}
+                          aria-label="Per-source item limit"
+                        />
+                        <button
+                          type="submit"
+                          className="btn btn-quiet"
+                          disabled={savingSettings}
+                        >
+                          Save
+                        </button>
+                      </form>
                     </div>
 
                     <div className="settings-row">

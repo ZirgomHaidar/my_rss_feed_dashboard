@@ -134,13 +134,43 @@ export async function PATCH(req: NextRequest) {
       id?: string;
       enabled?: boolean;
       name?: string;
+      exclude_shorts?: boolean;
+      per_feed_limit?: number;
     };
 
+    const { config, sha, mode } = await readFeedsConfig();
+
+    // Update global feed builder settings when no feed id is specified
     if (!body.id) {
-      return NextResponse.json({ error: "Feed id is required." }, { status: 400 });
+      let changed = false;
+      if (typeof body.exclude_shorts === "boolean") {
+        config.exclude_shorts = body.exclude_shorts;
+        changed = true;
+      }
+      if (typeof body.per_feed_limit === "number" && Number.isFinite(body.per_feed_limit)) {
+        config.per_feed_limit = Math.max(0, Math.min(100, Math.floor(body.per_feed_limit)));
+        changed = true;
+      }
+      if (!changed) {
+        return NextResponse.json(
+          { error: "Feed id or settings fields are required." },
+          { status: 400 }
+        );
+      }
+
+      await writeFeedsConfig(
+        config,
+        `chore(feeds): update filter settings (exclude_shorts=${config.exclude_shorts}, per_feed_limit=${config.per_feed_limit})`,
+        sha
+      );
+
+      return NextResponse.json({
+        exclude_shorts: config.exclude_shorts,
+        per_feed_limit: config.per_feed_limit,
+        mode,
+      });
     }
 
-    const { config, sha, mode } = await readFeedsConfig();
     const target = config.feeds.find((f) => f.id === body.id);
     if (!target) {
       return NextResponse.json({ error: "Feed not found." }, { status: 404 });

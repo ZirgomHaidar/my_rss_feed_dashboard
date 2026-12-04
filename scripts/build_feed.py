@@ -50,7 +50,7 @@ def extract_summary(entry) -> str:
     return str(entry.get("description", "") or "")
 
 
-def fetch_rss_entries(feed: dict) -> list[dict]:
+def fetch_rss_entries(feed: dict, exclude_shorts: bool = True) -> list[dict]:
     url = feed["url"]
     source_name = feed["name"]
     category = feed.get("category", "website")
@@ -62,6 +62,8 @@ def fetch_rss_entries(feed: dict) -> list[dict]:
     items = []
     for entry in parsed.entries:
         link = (entry.get("link") or "").strip()
+        if exclude_shorts and "/shorts/" in link.lower():
+            continue
         raw_title = html.unescape((entry.get("title") or "Untitled").strip())
         guid = (entry.get("id") or link or f"{source_name}:{raw_title}").strip()
         items.append(
@@ -188,6 +190,8 @@ def main() -> None:
     config = yaml.safe_load(FEEDS_PATH.read_text(encoding="utf-8"))
     site_url = os.environ.get("SITE_URL", "http://localhost:3000").rstrip("/")
     max_items = int(config.get("max_items", 150))
+    per_feed_limit = int(config.get("per_feed_limit", 10) or 0)
+    exclude_shorts = config.get("exclude_shorts", True) is not False
 
     all_items: list[dict] = []
     for feed in config.get("feeds", []):
@@ -202,7 +206,12 @@ def main() -> None:
             elif feed_type == "hf_models":
                 entries = fetch_hf_models_entries(feed)
             else:
-                entries = fetch_rss_entries(feed)
+                entries = fetch_rss_entries(feed, exclude_shorts=exclude_shorts)
+
+            entries.sort(key=lambda x: x["published"], reverse=True)
+            if per_feed_limit > 0:
+                entries = entries[:per_feed_limit]
+
             print(f"OK   {name}: {len(entries)} items")
             all_items.extend(entries)
         except Exception as exc:

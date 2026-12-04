@@ -1,6 +1,8 @@
 title: My Universal RSS Feed
 description: Combined feed from GitHub, YouTube, Hugging Face, websites, and Instagram
 max_items: 150
+per_feed_limit: 10
+exclude_shorts: true
 feeds:
   - id: huggingface-hf-models-cactus-compute-nqs8
     name: HF Models - Cactus-Compute

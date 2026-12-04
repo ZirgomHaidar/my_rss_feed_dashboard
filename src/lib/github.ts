@@ -154,6 +154,11 @@ function normalizeConfig(raw: unknown): FeedsConfig {
     title: doc.title || "My Universal RSS Feed",
     description: doc.description || "Combined RSS feed",
     max_items: Number(doc.max_items) || 150,
+    per_feed_limit:
+      typeof doc.per_feed_limit === "number" && doc.per_feed_limit >= 0
+        ? doc.per_feed_limit
+        : 10,
+    exclude_shorts: doc.exclude_shorts !== false,
     feeds,
   };
 }
