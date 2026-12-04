@@ -2,6 +2,12 @@ title: My Universal RSS Feed
 description: Combined feed from GitHub, YouTube, Hugging Face, websites, and Instagram
 max_items: 150
 feeds:
+  - id: huggingface-hf-models-desert-ant-labs-otup
+    name: HF Models - desert-ant-labs
+    category: huggingface
+    type: hf_models
+    url: https://huggingface.co/api/models?author=desert-ant-labs&sort=createdAt&direction=-1&limit=25
+    enabled: true
   - id: huggingface-hf-models-qwen-zous
     name: HF Models - Qwen
     category: huggingface
