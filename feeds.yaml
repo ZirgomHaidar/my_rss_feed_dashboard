@@ -2,6 +2,12 @@ title: My Universal RSS Feed
 description: Combined feed from GitHub, YouTube, Hugging Face, websites, and Instagram
 max_items: 150
 feeds:
+  - id: youtube-phoenix-sc-yzgq
+    name: Phoenix SC
+    category: youtube
+    type: rss
+    url: https://www.youtube.com/feeds/videos.xml?channel_id=UCj4zC1Hfj-uc90FUXzRamNw
+    enabled: true
   - id: website-hacker-news-front-page-zlo2
     name: 'Hacker News: Front Page'
     category: website
