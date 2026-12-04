@@ -136,7 +136,12 @@ function normalizeConfig(raw: unknown): FeedsConfig {
         id: f.id || `feed-${idx + 1}`,
         name: f.name || f.url || "Unnamed Feed",
         category: f.category || "website",
-        type: f.type === "scrape" ? ("scrape" as const) : ("rss" as const),
+        type:
+          f.type === "scrape"
+            ? ("scrape" as const)
+            : f.type === "hf_models"
+              ? ("hf_models" as const)
+              : ("rss" as const),
         url: f.url || "",
         enabled: f.enabled !== false,
         ...(f.item_selector ? { item_selector: f.item_selector } : {}),

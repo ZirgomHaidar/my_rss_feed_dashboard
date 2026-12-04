@@ -129,6 +129,61 @@ def fetch_scraped_entries(feed: dict) -> list[dict]:
     return items
 
 
+def fetch_hf_models_entries(feed: dict) -> list[dict]:
+    url = feed["url"]
+    source_name = feed["name"]
+    category = feed.get("category", "huggingface")
+
+    resp = requests.get(url, headers=HEADERS, timeout=TIMEOUT_SECONDS)
+    resp.raise_for_status()
+    models = resp.json()
+    if not isinstance(models, list):
+        return []
+
+    items = []
+    for model in models:
+        model_id = (model.get("id") or model.get("modelId") or "").strip()
+        if not model_id:
+            continue
+
+        link = f"https://huggingface.co/{model_id}"
+        created_raw = model.get("createdAt")
+        if created_raw:
+            try:
+                published_dt = date_parser.parse(str(created_raw))
+                if published_dt.tzinfo is None:
+                    published_dt = published_dt.replace(tzinfo=timezone.utc)
+                published_dt = published_dt.astimezone(timezone.utc)
+            except (ValueError, TypeError, OverflowError):
+                published_dt = datetime.now(timezone.utc)
+        else:
+            published_dt = datetime.now(timezone.utc)
+
+        details = []
+        if model.get("pipeline_tag"):
+            details.append(f"Task: {model['pipeline_tag']}")
+        if model.get("library_name"):
+            details.append(f"Library: {model['library_name']}")
+        if isinstance(model.get("likes"), int):
+            details.append(f"Likes: {model['likes']}")
+        summary = f"New model release: {model_id}" + (
+            f" ({' • '.join(details)})" if details else ""
+        )
+
+        items.append(
+            {
+                "id": link,
+                "source": source_name,
+                "category": category,
+                "title": f"[{source_name}] {model_id}",
+                "link": link,
+                "summary": summary,
+                "published": published_dt,
+            }
+        )
+    return items
+
+
 def main() -> None:
     config = yaml.safe_load(FEEDS_PATH.read_text(encoding="utf-8"))
     site_url = os.environ.get("SITE_URL", "http://localhost:3000").rstrip("/")
@@ -141,8 +196,11 @@ def main() -> None:
 
         name = feed.get("name", feed.get("url", "Unknown"))
         try:
-            if feed.get("type", "rss") == "scrape":
+            feed_type = feed.get("type", "rss")
+            if feed_type == "scrape":
                 entries = fetch_scraped_entries(feed)
+            elif feed_type == "hf_models":
+                entries = fetch_hf_models_entries(feed)
             else:
                 entries = fetch_rss_entries(feed)
             print(f"OK   {name}: {len(entries)} items")

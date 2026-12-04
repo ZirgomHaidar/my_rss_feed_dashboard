@@ -16,6 +16,7 @@ export type DiscoverResult =
       feedUrl: string;
       suggestedName: string;
       category: FeedCategory;
+      feedType?: "rss" | "hf_models";
     }
   | {
       ok: false;
@@ -201,7 +202,64 @@ export async function discoverFeed(
     }
   }
 
-  // 3. Raw Instagram URL (explain bridge requirement)
+  // 3. Hugging Face org / author model releases (e.g. huggingface.co/unsloth or huggingface.co/Qwen)
+  if (host === "huggingface.co" || host === "www.huggingface.co") {
+    const parts = url.pathname.split("/").filter(Boolean);
+    const reserved = new Set([
+      "blog",
+      "papers",
+      "docs",
+      "spaces",
+      "datasets",
+      "models",
+      "settings",
+      "pricing",
+      "join",
+      "login",
+      "enterprise",
+      "tasks",
+      "evaluate",
+      "learn",
+      "chat",
+      "collections",
+      "api",
+    ]);
+
+    let author: string | null = null;
+    if (url.pathname === "/api/models" && url.searchParams.get("author")) {
+      author = url.searchParams.get("author");
+    } else if (
+      (parts.length === 1 && !reserved.has(parts[0].toLowerCase())) ||
+      (parts.length === 2 &&
+        !reserved.has(parts[0].toLowerCase()) &&
+        parts[1].toLowerCase() === "models")
+    ) {
+      author = parts[0];
+    }
+
+    if (author) {
+      const apiUrl = `https://huggingface.co/api/models?author=${encodeURIComponent(author)}&sort=createdAt&direction=-1&limit=25`;
+      try {
+        const res = await fetchText(apiUrl);
+        if (res.ok) {
+          const models = JSON.parse(res.text) as unknown;
+          if (Array.isArray(models) && models.length > 0) {
+            return {
+              ok: true,
+              feedUrl: apiUrl,
+              suggestedName: `HF Models - ${author}`,
+              category: "huggingface",
+              feedType: "hf_models",
+            };
+          }
+        }
+      } catch {
+        // Fall through to generic handling
+      }
+    }
+  }
+
+  // 4. Raw Instagram URL (explain bridge requirement)
   if (host === "instagram.com" || host === "www.instagram.com") {
     const handle = url.pathname.split("/").filter(Boolean)[0] || "page";
     return {

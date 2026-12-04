@@ -9,7 +9,7 @@ export interface FeedEntry {
   id: string;
   name: string;
   category: FeedCategory;
-  type: "rss" | "scrape";
+  type: "rss" | "scrape" | "hf_models";
   url: string;
   enabled: boolean;
   item_selector?: string;

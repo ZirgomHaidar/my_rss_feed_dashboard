@@ -1115,6 +1115,9 @@ export default function Dashboard() {
                             {feed.type === "scrape" && (
                               <span className="source-type-tag">Scraper</span>
                             )}
+                            {feed.type === "hf_models" && (
+                              <span className="source-type-tag">Models</span>
+                            )}
                             <span className="source-name">{feed.name}</span>
                           </div>
                           <a

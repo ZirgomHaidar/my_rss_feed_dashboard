@@ -112,7 +112,7 @@ export async function POST(req: NextRequest) {
       id: slugifyId(finalName, discovered.category),
       name: finalName,
       category: discovered.category,
-      type: "rss",
+      type: discovered.feedType || "rss",
       url: discovered.feedUrl,
       enabled: true,
     };
