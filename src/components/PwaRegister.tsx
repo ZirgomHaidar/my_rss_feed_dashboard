@@ -7,7 +7,7 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-export default function PwaRegister() {
+export function usePwaInstall() {
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
 
@@ -34,9 +34,8 @@ export default function PwaRegister() {
     };
   }, []);
 
-  if (!installPrompt) return null;
-
-  const handleInstall = async () => {
+  const triggerInstall = async () => {
+    if (!installPrompt) return;
     await installPrompt.prompt();
     const choice = await installPrompt.userChoice;
     if (choice.outcome === "accepted") {
@@ -44,11 +43,22 @@ export default function PwaRegister() {
     }
   };
 
+  return {
+    canInstall: Boolean(installPrompt),
+    triggerInstall,
+  };
+}
+
+export default function PwaRegister() {
+  const { canInstall, triggerInstall } = usePwaInstall();
+
+  if (!canInstall) return null;
+
   return (
     <button
       type="button"
       className="btn btn-quiet"
-      onClick={handleInstall}
+      onClick={() => void triggerInstall()}
       aria-label="Install The Wire as an app"
     >
       Install App

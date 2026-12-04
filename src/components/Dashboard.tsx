@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import PwaRegister from "@/components/PwaRegister";
+import { usePwaInstall } from "@/components/PwaRegister";
 import {
   CATEGORY_META,
   type FeedCategory,
@@ -103,8 +103,11 @@ export default function Dashboard() {
   const [submitting, setSubmitting] = useState(false);
 
   // Global action states
+  const { canInstall, triggerInstall } = usePwaInstall();
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [editionDate, setEditionDate] = useState("");
+  const [indexOpen, setIndexOpen] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [playerPlatform, setPlayerPlatform] = useState<PlayerPlatform>("desktop");
   const [externalPlayer, setExternalPlayer] = useState(true);
   const [rebuilding, setRebuilding] = useState(false);
@@ -116,6 +119,9 @@ export default function Dashboard() {
 
   useEffect(() => {
     setEditionDate(formatEditionDate());
+    if (window.matchMedia("(max-width: 899px)").matches) {
+      setIndexOpen(false);
+    }
     const current = document.documentElement.dataset.theme;
     setTheme(current === "light" ? "light" : "dark");
 
@@ -539,6 +545,15 @@ export default function Dashboard() {
     [items.length, timelineCat, timelineCategoryCounts]
   );
 
+  const activeIndexSummary =
+    tab === "timeline"
+      ? timelineSource === "all"
+        ? `All Sections (${timelineVisibleTotal})`
+        : timelineSource
+      : sourcesCat === "all"
+        ? `All Sections (${feeds.length})`
+        : CATEGORY_META[sourcesCat].label;
+
   const leadItem = filteredItems[0] || null;
   const restItems = filteredItems.slice(1);
 
@@ -567,30 +582,6 @@ export default function Dashboard() {
               A universal feed for the channels and websites I follow, built to
               reduce unnecessary cognitive load.
             </p>
-          </div>
-
-          <div className="masthead-actions">
-            <PwaRegister />
-            <button
-              type="button"
-              className="btn"
-              onClick={toggleTheme}
-              aria-pressed={theme === "dark"}
-              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-            >
-              {theme === "dark" ? "Paper Mode" : "Dark Mode"}
-            </button>
-            <button type="button" className="btn" onClick={handleCopyFeedUrl}>
-              {copied ? "Copied feed.xml" : "Copy feed.xml"}
-            </button>
-            <button
-              type="button"
-              className="btn btn-press"
-              onClick={handleRebuild}
-              disabled={rebuilding}
-            >
-              {rebuilding ? "Running Press..." : "Rebuild Now"}
-            </button>
           </div>
         </div>
       </header>
@@ -639,93 +630,76 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <div className="rail-section">
-            <h2 className="rail-heading">Section Index</h2>
-            {tab === "timeline" ? (
-              <div className="ledger-list">
-                <button
-                  type="button"
-                  className={`ledger-btn ${timelineSource === "all" ? "ledger-btn-active" : ""}`}
-                  onClick={() => setTimelineSource("all")}
-                >
-                  <span className="ledger-name">All Sections</span>
-                  <span className="mono-count">{timelineVisibleTotal}</span>
-                </button>
-                {timelineSourceEntries.map((src) => (
-                  <button
-                    key={src.name}
-                    type="button"
-                    className={`ledger-btn ${timelineSource === src.name ? "ledger-btn-active" : ""}`}
-                    onClick={() => setTimelineSource(src.name)}
-                    title={src.name}
-                  >
-                    <span className="ledger-name">{src.name}</span>
-                    <span className="mono-count">{src.count}</span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="ledger-list">
-                <button
-                  type="button"
-                  className={`ledger-btn ${sourcesCat === "all" ? "ledger-btn-active" : ""}`}
-                  onClick={() => setSourcesCat("all")}
-                >
-                  <span className="ledger-name">All Sections</span>
-                  <span className="mono-count">{feeds.length}</span>
-                </button>
-                {CATEGORIES.map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    className={`ledger-btn ${sourcesCat === cat ? "ledger-btn-active" : ""}`}
-                    onClick={() => setSourcesCat(cat)}
-                  >
-                    <span className="ledger-name">{CATEGORY_META[cat].label}</span>
-                    <span className="mono-count">{sourceCategoryCounts[cat]}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="rail-section rail-playback">
-            <h2 className="rail-heading">Playback</h2>
-            <div className="rail-pref-row">
-              <span className="rail-pref-label">
-                {playerPlatform === "android"
-                  ? "YouTube → NewPipe"
-                  : "YouTube → MPV"}
+          <div className="rail-section rail-section-index">
+            <button
+              type="button"
+              className="rail-collapse-btn"
+              aria-expanded={indexOpen}
+              onClick={() => setIndexOpen((open) => !open)}
+            >
+              <span className="rail-heading" style={{ margin: 0 }}>
+                Section Index
               </span>
-              <button
-                type="button"
-                className={`switch ${externalPlayer ? "switch-on" : ""}`}
-                role="switch"
-                aria-checked={externalPlayer}
-                aria-label={
-                  playerPlatform === "android"
-                    ? "Open YouTube videos in NewPipe"
-                    : "Open YouTube videos in MPV"
-                }
-                onClick={toggleExternalPlayer}
-              >
-                <span className="switch-knob" />
-              </button>
-            </div>
-          </div>
-
-          <div className="rail-section rail-endpoint">
-            <h2 className="rail-heading">Universal Endpoint</h2>
-            <div className="endpoint-box">
-              <code className="endpoint-url">{resolvedEndpoint}</code>
-              <button
-                type="button"
-                className="btn btn-quiet"
-                onClick={handleCopyFeedUrl}
-              >
-                {copied ? "Copied!" : "Copy RSS Link"}
-              </button>
-            </div>
+              <span className="rail-collapse-meta">
+                {!indexOpen && (
+                  <span className="rail-collapse-active">
+                    {activeIndexSummary}
+                  </span>
+                )}
+                <span aria-hidden="true">{indexOpen ? "▾" : "▸"}</span>
+              </span>
+            </button>
+            {indexOpen &&
+              (tab === "timeline" ? (
+                <div className="ledger-list">
+                  <button
+                    type="button"
+                    className={`ledger-btn ${timelineSource === "all" ? "ledger-btn-active" : ""}`}
+                    onClick={() => setTimelineSource("all")}
+                  >
+                    <span className="ledger-name">All Sections</span>
+                    <span className="mono-count">{timelineVisibleTotal}</span>
+                  </button>
+                  {timelineSourceEntries.map((src) => (
+                    <button
+                      key={src.name}
+                      type="button"
+                      className={`ledger-btn ${timelineSource === src.name ? "ledger-btn-active" : ""}`}
+                      onClick={() => setTimelineSource(src.name)}
+                      title={src.name}
+                    >
+                      <span className="ledger-name">{src.name}</span>
+                      <span className="mono-count">{src.count}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="ledger-list">
+                  <button
+                    type="button"
+                    className={`ledger-btn ${sourcesCat === "all" ? "ledger-btn-active" : ""}`}
+                    onClick={() => setSourcesCat("all")}
+                  >
+                    <span className="ledger-name">All Sections</span>
+                    <span className="mono-count">{feeds.length}</span>
+                  </button>
+                  {CATEGORIES.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      className={`ledger-btn ${sourcesCat === cat ? "ledger-btn-active" : ""}`}
+                      onClick={() => setSourcesCat(cat)}
+                    >
+                      <span className="ledger-name">
+                        {CATEGORY_META[cat].label}
+                      </span>
+                      <span className="mono-count">
+                        {sourceCategoryCounts[cat]}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ))}
           </div>
         </aside>
 
@@ -1002,6 +976,122 @@ export default function Dashboard() {
             </section>
           ) : (
             <section aria-label="Manage sources">
+              <div className="desk-controls-bar">
+                <div className="desk-controls-actions">
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={handleCopyFeedUrl}
+                  >
+                    {copied ? "Copied feed.xml" : "Copy feed.xml"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-press"
+                    onClick={handleRebuild}
+                    disabled={rebuilding}
+                  >
+                    {rebuilding ? "Running Press..." : "Rebuild Now"}
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  className="btn"
+                  aria-expanded={settingsOpen}
+                  onClick={() => setSettingsOpen((open) => !open)}
+                >
+                  Settings {settingsOpen ? "▴" : "▾"}
+                </button>
+              </div>
+
+              {settingsOpen && (
+                <div className="desk-panel settings-drawer">
+                  <div className="settings-grid">
+                    <div className="settings-row">
+                      <div>
+                        <div className="settings-label">Appearance</div>
+                        <div className="settings-hint">
+                          Switch between Nocturnal Pressroom and Paper Mode
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={toggleTheme}
+                        aria-pressed={theme === "dark"}
+                        aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+                      >
+                        {theme === "dark" ? "Paper Mode" : "Dark Mode"}
+                      </button>
+                    </div>
+
+                    <div className="settings-row">
+                      <div>
+                        <div className="settings-label">
+                          {playerPlatform === "android"
+                            ? "YouTube → NewPipe"
+                            : "YouTube → MPV"}
+                        </div>
+                        <div className="settings-hint">
+                          {playerPlatform === "android"
+                            ? "Open YouTube links directly in NewPipe on Android"
+                            : "Open YouTube links directly in MPV player"}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className={`switch ${externalPlayer ? "switch-on" : ""}`}
+                        role="switch"
+                        aria-checked={externalPlayer}
+                        aria-label={
+                          playerPlatform === "android"
+                            ? "Open YouTube videos in NewPipe"
+                            : "Open YouTube videos in MPV"
+                        }
+                        onClick={toggleExternalPlayer}
+                      >
+                        <span className="switch-knob" />
+                      </button>
+                    </div>
+
+                    <div className="settings-row">
+                      <div style={{ minWidth: 0 }}>
+                        <div className="settings-label">Universal Endpoint</div>
+                        <code className="endpoint-url" style={{ margin: "0.2rem 0 0" }}>
+                          {resolvedEndpoint}
+                        </code>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-quiet"
+                        onClick={handleCopyFeedUrl}
+                      >
+                        {copied ? "Copied!" : "Copy RSS Link"}
+                      </button>
+                    </div>
+
+                    {canInstall && (
+                      <div className="settings-row">
+                        <div>
+                          <div className="settings-label">Install App (PWA)</div>
+                          <div className="settings-hint">
+                            Install The Wire as a standalone app on this device
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => void triggerInstall()}
+                        >
+                          Install App
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <div className="desk-panel">
                 <div className="panel-header">
                   <h2 className="panel-title">Subscribe New Source</h2>

@@ -946,17 +946,95 @@ select {
   border-color: var(--success);
 }
 
-.rail-pref-row {
+.rail-collapse-btn {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: var(--space-2);
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--ink-faint);
 }
 
-.rail-pref-label {
-  font-size: 0.86rem;
-  font-weight: 500;
+.rail-collapse-btn[aria-expanded="true"] {
+  margin-bottom: var(--space-3);
+}
+
+.rail-collapse-btn:hover .rail-heading {
   color: var(--ink);
+}
+
+.rail-collapse-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  min-width: 0;
+}
+
+.rail-collapse-active {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 120px;
+}
+
+.desk-controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  padding-bottom: var(--space-4);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--rule);
+}
+
+.desk-controls-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.settings-drawer {
+  margin-bottom: var(--space-4);
+}
+
+.settings-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--rule);
+}
+
+.settings-row:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.settings-label {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.settings-hint {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
 }
 
 .lead-actions {
@@ -1045,14 +1123,14 @@ select {
     background: var(--accent-tint);
   }
 
-  .rail-endpoint {
-    display: none;
-  }
-
-  .rail-playback {
+  .rail-section-index {
     border-bottom: none;
     margin-bottom: 0;
     padding-bottom: 0;
+  }
+
+  .rail-collapse-active {
+    max-width: 170px;
   }
 
   .main-column {
