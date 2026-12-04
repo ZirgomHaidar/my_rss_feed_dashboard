@@ -2,6 +2,12 @@ title: My Universal RSS Feed
 description: Combined feed from GitHub, YouTube, Hugging Face, websites, and Instagram
 max_items: 150
 feeds:
+  - id: website-hacker-news-front-page-zlo2
+    name: 'Hacker News: Front Page'
+    category: website
+    type: rss
+    url: https://hnrss.org/frontpage.atom
+    enabled: true
   - id: website-omarchy-update-579i
     name: Omarchy Update
     category: website
