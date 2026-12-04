@@ -104,6 +104,7 @@ export default function Dashboard() {
 
   // Global action states
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [editionDate, setEditionDate] = useState("");
   const [playerPlatform, setPlayerPlatform] = useState<PlayerPlatform>("desktop");
   const [externalPlayer, setExternalPlayer] = useState(true);
   const [rebuilding, setRebuilding] = useState(false);
@@ -114,6 +115,7 @@ export default function Dashboard() {
   } | null>(null);
 
   useEffect(() => {
+    setEditionDate(formatEditionDate());
     const current = document.documentElement.dataset.theme;
     setTheme(current === "light" ? "light" : "dark");
 
@@ -548,7 +550,7 @@ export default function Dashboard() {
             <span className="live-dot">
               {mode === "github" ? "GitHub Sync" : "Local Press"}
             </span>
-            <span>{formatEditionDate()}</span>
+            {editionDate && <span>{editionDate}</span>}
             <span>Cadence: 30 min</span>
           </div>
           <div className="dateline-group">

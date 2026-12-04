@@ -4,6 +4,7 @@ import {
   Newsreader,
   Plus_Jakarta_Sans,
 } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 
 const newsreader = Newsreader({
@@ -84,10 +85,13 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${newsreader.variable} ${jakarta.variable} ${plexMono.variable}`}
     >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-      </head>
-      <body>{children}</body>
+      <head />
+      <body>
+        <Script id="theme-init" strategy="beforeInteractive">
+          {THEME_INIT_SCRIPT}
+        </Script>
+        {children}
+      </body>
     </html>
   );
 }
