@@ -19,5 +19,9 @@ public/feed.xml
 public/atom.xml
 public/index.html
 
+# Local read cache
+.read-state.local.json
+read-state.json
+
 # OS
 .DS_Store
