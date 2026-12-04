@@ -45,6 +45,7 @@ export function inferCategory(url: URL, explicit?: FeedCategory | "auto"): FeedC
   if (host.includes("github.com")) return "github";
   if (host.includes("youtube.com") || host.includes("youtu.be")) return "youtube";
   if (host.includes("huggingface.co") || full.includes("huggingface")) return "huggingface";
+  if (host.includes("reddit.com") || host === "redd.it") return "reddit";
   if (host.includes("instagram.com") || full.includes("instagram")) return "instagram";
   return "website";
 }
@@ -82,12 +83,19 @@ function looksLikeFeed(xmlText: string): boolean {
   }
 }
 
-async function fetchText(url: string, timeoutMs = 12000): Promise<{ ok: boolean; text: string; status: number }> {
+async function fetchText(
+  url: string,
+  timeoutMs = 12000,
+  userAgent = USER_AGENT
+): Promise<{ ok: boolean; text: string; status: number }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, {
-      headers: { "User-Agent": USER_AGENT, Accept: "application/rss+xml, application/atom+xml, application/xml, text/html, */*" },
+      headers: {
+        "User-Agent": userAgent,
+        Accept: "application/rss+xml, application/atom+xml, application/xml, text/html, */*",
+      },
       signal: controller.signal,
       redirect: "follow",
     });
@@ -259,7 +267,50 @@ export async function discoverFeed(
     }
   }
 
-  // 4. Raw Instagram URL (explain bridge requirement)
+  // 4. Reddit subreddits (e.g. reddit.com/r/LocalLLaMA or old.reddit.com/r/omarchy/top)
+  if (
+    host === "reddit.com" ||
+    host === "www.reddit.com" ||
+    host === "old.reddit.com" ||
+    host === "np.reddit.com" ||
+    host === "m.reddit.com"
+  ) {
+    const parts = url.pathname.split("/").filter(Boolean);
+    if (parts[0]?.toLowerCase() === "r" && parts[1]) {
+      const sub = parts[1].replace(/\.rss$/i, "");
+      const sortSeg =
+        parts[2] && ["hot", "new", "rising", "top"].includes(parts[2].toLowerCase())
+          ? `/${parts[2].toLowerCase()}`
+          : "";
+      const rssUrlObj = new URL(`https://www.reddit.com/r/${sub}${sortSeg}/.rss`);
+      const timeframe = url.searchParams.get("t");
+      if (timeframe) rssUrlObj.searchParams.set("t", timeframe);
+      const rssUrl = rssUrlObj.href;
+
+      let suggestedName = `r/${sub}`;
+      try {
+        const res = await fetchText(
+          rssUrl,
+          8000,
+          "linux:the-wire-rss:v1.0 (by /u/wire-rss)"
+        );
+        if (res.ok && looksLikeFeed(res.text)) {
+          suggestedName = parseRssOrAtomTitle(res.text) || suggestedName;
+        }
+      } catch {
+        // Proceed with canonical .rss URL even if Reddit throttles discovery IPs
+      }
+
+      return {
+        ok: true,
+        feedUrl: rssUrl,
+        suggestedName,
+        category: "reddit",
+      };
+    }
+  }
+
+  // 5. Raw Instagram URL (explain bridge requirement)
   if (host === "instagram.com" || host === "www.instagram.com") {
     const handle = url.pathname.split("/").filter(Boolean)[0] || "page";
     return {

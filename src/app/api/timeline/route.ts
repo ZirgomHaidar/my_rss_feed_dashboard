@@ -17,6 +17,7 @@ const VALID_CATEGORIES = new Set<FeedCategory>([
   "github",
   "youtube",
   "huggingface",
+  "reddit",
   "website",
   "instagram",
 ]);

@@ -34,6 +34,10 @@
   --stamp-huggingface-bg: rgba(212, 155, 42, 0.16);
   --stamp-huggingface-bd: rgba(212, 155, 42, 0.42);
 
+  --stamp-reddit-fg: #ffaf8a;
+  --stamp-reddit-bg: rgba(255, 69, 0, 0.16);
+  --stamp-reddit-bd: rgba(255, 98, 41, 0.42);
+
   --stamp-website-fg: #9ecae6;
   --stamp-website-bg: rgba(58, 130, 180, 0.18);
   --stamp-website-bd: rgba(116, 178, 219, 0.42);
@@ -77,6 +81,10 @@
   --stamp-huggingface-fg: #734a08;
   --stamp-huggingface-bg: #f5ebd4;
   --stamp-huggingface-bd: #d9c28f;
+
+  --stamp-reddit-fg: #a93207;
+  --stamp-reddit-bg: #fce9e1;
+  --stamp-reddit-bd: #e5b7a5;
 
   --stamp-website-fg: #1b4965;
   --stamp-website-bg: #e1ebf2;
@@ -187,6 +195,54 @@ select {
   gap: var(--space-3);
 }
 
+.dateline-rebuild-btn {
+  display: inline-grid;
+  place-items: center;
+  padding: 0.18rem 0.6rem;
+  border: 1px solid var(--rule);
+  background: var(--paper-elevated);
+  color: var(--ink-muted);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.dateline-rebuild-idle,
+.dateline-rebuild-hover {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+  transition: opacity 0.12s ease;
+}
+
+.dateline-rebuild-hover {
+  opacity: 0;
+}
+
+.dateline-rebuild-btn:hover:not(:disabled),
+.dateline-rebuild-btn:focus-visible:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.dateline-rebuild-btn:hover:not(:disabled) .dateline-rebuild-idle,
+.dateline-rebuild-btn:focus-visible:not(:disabled) .dateline-rebuild-idle {
+  opacity: 0;
+}
+
+.dateline-rebuild-btn:hover:not(:disabled) .dateline-rebuild-hover,
+.dateline-rebuild-btn:focus-visible:not(:disabled) .dateline-rebuild-hover {
+  opacity: 1;
+}
+
+.dateline-rebuild-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
 .live-dot {
   display: inline-flex;
   align-items: center;
@@ -233,6 +289,26 @@ select {
   font-weight: 700;
   line-height: 0.98;
   letter-spacing: -0.025em;
+}
+
+.masthead-home-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: color 0.15s ease;
+}
+
+.masthead-home-btn:hover,
+.masthead-home-btn:focus-visible {
+  color: var(--accent);
+  outline: none;
 }
 
 .masthead-sub {
@@ -632,6 +708,12 @@ select {
   color: var(--stamp-huggingface-fg);
   background: var(--stamp-huggingface-bg);
   border-color: var(--stamp-huggingface-bd);
+}
+
+.stamp-reddit {
+  color: var(--stamp-reddit-fg);
+  background: var(--stamp-reddit-bg);
+  border-color: var(--stamp-reddit-bd);
 }
 
 .stamp-website {

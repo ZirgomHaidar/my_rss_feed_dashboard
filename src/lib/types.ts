@@ -2,6 +2,7 @@ export type FeedCategory =
   | "github"
   | "youtube"
   | "huggingface"
+  | "reddit"
   | "website"
   | "instagram";
 
@@ -43,6 +44,7 @@ export const CATEGORY_META: Record<
   github: { label: "GitHub", short: "GH" },
   youtube: { label: "YouTube", short: "YT" },
   huggingface: { label: "Hugging Face", short: "HF" },
+  reddit: { label: "Reddit", short: "RD" },
   website: { label: "Website", short: "WEB" },
   instagram: { label: "Instagram", short: "IG" },
 };

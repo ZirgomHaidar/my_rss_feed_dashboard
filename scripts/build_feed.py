@@ -55,7 +55,12 @@ def fetch_rss_entries(feed: dict, exclude_shorts: bool = True) -> list[dict]:
     source_name = feed["name"]
     category = feed.get("category", "website")
 
-    resp = requests.get(url, headers=HEADERS, timeout=TIMEOUT_SECONDS)
+    headers = dict(HEADERS)
+    if "reddit.com" in url.lower():
+        headers["User-Agent"] = "linux:the-wire-rss:v1.0 (by /u/wire-rss)"
+        headers["Accept"] = "application/atom+xml, application/rss+xml, application/xml"
+
+    resp = requests.get(url, headers=headers, timeout=TIMEOUT_SECONDS)
     resp.raise_for_status()
     parsed = feedparser.parse(resp.content)
 

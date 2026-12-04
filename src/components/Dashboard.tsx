@@ -13,9 +13,21 @@ const CATEGORIES: FeedCategory[] = [
   "github",
   "youtube",
   "huggingface",
+  "reddit",
   "website",
   "instagram",
 ];
+
+function createCategoryRecord<T>(init: () => T): Record<FeedCategory, T> {
+  return {
+    github: init(),
+    youtube: init(),
+    huggingface: init(),
+    reddit: init(),
+    website: init(),
+    instagram: init(),
+  };
+}
 
 function formatRelativeTime(iso: string): string {
   const ts = Date.parse(iso);
@@ -438,25 +450,32 @@ export default function Dashboard() {
     return promise;
   }, []);
 
-  const setItemRead = useCallback(
-    async (itemId: string, read: boolean, notifyOnError = false) => {
-      if (!itemId) return;
-      if (read && !notifyOnError && readIdsRef.current.includes(itemId)) {
-        return;
-      }
+  const markItemsRead = useCallback(
+    async (itemIds: string[], read: boolean, notifyOnError = false) => {
+      const cleanIds = itemIds.filter(Boolean);
+      if (cleanIds.length === 0) return;
 
       const prev = readIdsRef.current;
+      const targets =
+        read && !notifyOnError
+          ? cleanIds.filter((id) => !prev.includes(id))
+          : cleanIds;
+      if (targets.length === 0) return;
+
+      const targetSet = new Set(targets);
       const next = read
-        ? Array.from(new Set([...prev, itemId])).slice(-500)
-        : prev.filter((id) => id !== itemId);
+        ? Array.from(new Set([...prev, ...targets])).slice(-500)
+        : prev.filter((id) => !targetSet.has(id));
       applyReadIds(next);
 
-      if (read) {
-        pendingReadOpsRef.current.removes.delete(itemId);
-        pendingReadOpsRef.current.adds.add(itemId);
-      } else {
-        pendingReadOpsRef.current.adds.delete(itemId);
-        pendingReadOpsRef.current.removes.add(itemId);
+      for (const itemId of targets) {
+        if (read) {
+          pendingReadOpsRef.current.removes.delete(itemId);
+          pendingReadOpsRef.current.adds.add(itemId);
+        } else {
+          pendingReadOpsRef.current.adds.delete(itemId);
+          pendingReadOpsRef.current.removes.add(itemId);
+        }
       }
 
       if (notifyOnError) {
@@ -473,6 +492,12 @@ export default function Dashboard() {
       }, 150);
     },
     [applyReadIds, flushReadOps]
+  );
+
+  const setItemRead = useCallback(
+    (itemId: string, read: boolean, notifyOnError = false) =>
+      markItemsRead([itemId], read, notifyOnError),
+    [markItemsRead]
   );
 
   useEffect(() => {
@@ -805,20 +830,10 @@ export default function Dashboard() {
   };
 
   const sourcesByCategory = useMemo(() => {
-    const grouped: Record<FeedCategory, { name: string; count: number }[]> = {
-      github: [],
-      youtube: [],
-      huggingface: [],
-      website: [],
-      instagram: [],
-    };
-    const maps: Record<FeedCategory, Map<string, number>> = {
-      github: new Map(),
-      youtube: new Map(),
-      huggingface: new Map(),
-      website: new Map(),
-      instagram: new Map(),
-    };
+    const grouped = createCategoryRecord<{ name: string; count: number }[]>(
+      () => []
+    );
+    const maps = createCategoryRecord<Map<string, number>>(() => new Map());
     for (const f of feeds) {
       if (f.enabled && f.category in maps) {
         maps[f.category].set(f.name, 0);
@@ -845,13 +860,7 @@ export default function Dashboard() {
   };
 
   const timelineCategoryCounts = useMemo(() => {
-    const counts: Record<FeedCategory, number> = {
-      github: 0,
-      youtube: 0,
-      huggingface: 0,
-      website: 0,
-      instagram: 0,
-    };
+    const counts = createCategoryRecord(() => 0);
     for (const item of items) {
       if (item.category in counts) counts[item.category] += 1;
     }
@@ -859,13 +868,7 @@ export default function Dashboard() {
   }, [items]);
 
   const sourceCategoryCounts = useMemo(() => {
-    const counts: Record<FeedCategory, number> = {
-      github: 0,
-      youtube: 0,
-      huggingface: 0,
-      website: 0,
-      instagram: 0,
-    };
+    const counts = createCategoryRecord(() => 0);
     for (const f of feeds) {
       if (f.category in counts) counts[f.category] += 1;
     }
@@ -931,6 +934,13 @@ export default function Dashboard() {
 
   const leadItem = filteredItems[0] || null;
   const restItems = filteredItems.slice(1);
+  const filteredUnreadIds = useMemo(
+    () =>
+      filteredItems
+        .filter((item) => !readSet.has(item.id))
+        .map((item) => item.id),
+    [filteredItems, readSet]
+  );
 
   useEffect(() => {
     if (tab !== "timeline") return;
@@ -1052,18 +1062,50 @@ export default function Dashboard() {
               {mode === "github" ? "GitHub Sync" : "Local Press"}
             </span>
             {editionDate && <span>{editionDate}</span>}
-            <span>Cadence: 30 min</span>
           </div>
           <div className="dateline-group">
             <span>{feeds.filter((f) => f.enabled).length} Active Feeds</span>
-            {lastBuilt && <span>• Built {formatRelativeTime(lastBuilt)}</span>}
+            <button
+              type="button"
+              className="dateline-rebuild-btn"
+              onClick={handleRebuild}
+              disabled={rebuilding}
+              title={
+                lastBuilt
+                  ? `Built ${formatRelativeTime(lastBuilt)} — click to rebuild feed`
+                  : "Click to rebuild feed"
+              }
+            >
+              <span className="dateline-rebuild-idle">
+                {rebuilding
+                  ? "Running Press..."
+                  : lastBuilt
+                    ? `Built ${formatRelativeTime(lastBuilt)}`
+                    : "Rebuild Now"}
+              </span>
+              <span className="dateline-rebuild-hover" aria-hidden="true">
+                {rebuilding ? "Running Press..." : "Rebuild Now"}
+              </span>
+            </button>
           </div>
         </div>
 
         <div className="masthead-main">
           <div className="masthead-brand">
             <p className="masthead-kicker">Universal Syndication Wire</p>
-            <h1 className="masthead-title">The Wire.</h1>
+            <h1 className="masthead-title">
+              <button
+                type="button"
+                className="masthead-home-btn"
+                onClick={() => {
+                  setTab("timeline");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                title="Back to Reading Room"
+              >
+                The Wire.
+              </button>
+            </h1>
             <p className="masthead-sub">
               A universal feed for the channels and websites I follow, built to
               reduce unnecessary cognitive load.
@@ -1281,6 +1323,19 @@ export default function Dashboard() {
                   onClick={() => setUnreadOnly((v) => !v)}
                 >
                   Unread Only ({unreadCount})
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={filteredUnreadIds.length === 0}
+                  onClick={() => void markItemsRead(filteredUnreadIds, true, true)}
+                  title={
+                    filteredUnreadIds.length > 0
+                      ? `Mark ${filteredUnreadIds.length} visible items as read`
+                      : "All visible dispatches are read"
+                  }
+                >
+                  Mark All Read
                 </button>
               </div>
 
@@ -1708,7 +1763,7 @@ export default function Dashboard() {
                     <input
                       type="text"
                       className="input input-grow"
-                      placeholder="Paste GitHub repo, YouTube @handle, Website, Hugging Face, or Instagram RSS URL..."
+                      placeholder="Paste GitHub repo, YouTube @handle, Reddit r/sub, Hugging Face, or Website URL..."
                       value={urlInput}
                       onChange={(e) => {
                         setUrlInput(e.target.value);
