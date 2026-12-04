@@ -486,6 +486,55 @@ select {
   font-weight: 600;
 }
 
+.ledger-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.ledger-group-row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.ledger-group-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ledger-chevron-btn {
+  flex: 0 0 auto;
+  width: 26px;
+  border: none;
+  background: transparent;
+  color: var(--ink-faint);
+  font-size: 0.72rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.ledger-chevron-btn:hover {
+  background: var(--paper-sunk);
+  color: var(--ink);
+}
+
+.ledger-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-left: 0.75rem;
+  padding-left: 0.35rem;
+  border-left: 1px solid var(--rule);
+}
+
+.ledger-sub-btn {
+  padding: 0.35rem 0.5rem;
+  font-size: 0.8rem;
+}
+
 .endpoint-box {
   background: var(--paper-sunk);
   border: 1px solid var(--rule);
@@ -1102,25 +1151,22 @@ select {
   }
 
   .ledger-list {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    max-height: 180px;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 2px;
+    max-height: 320px;
   }
 
   .ledger-btn {
-    width: auto;
+    width: 100%;
     max-width: 100%;
-    border: 1px solid var(--rule);
-    border-left-width: 1px;
-    padding: 0.35rem 0.6rem;
-    font-size: 0.8rem;
-    gap: 0.45rem;
+    padding: 0.42rem 0.55rem;
+    font-size: 0.84rem;
   }
 
-  .ledger-btn-active {
-    border-color: var(--accent);
-    background: var(--accent-tint);
+  .ledger-sub-btn {
+    padding: 0.35rem 0.5rem;
+    font-size: 0.8rem;
   }
 
   .rail-section-index {

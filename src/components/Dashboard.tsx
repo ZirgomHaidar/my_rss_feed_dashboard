@@ -107,6 +107,9 @@ export default function Dashboard() {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [editionDate, setEditionDate] = useState("");
   const [indexOpen, setIndexOpen] = useState(true);
+  const [expandedCats, setExpandedCats] = useState<
+    Partial<Record<FeedCategory, boolean>>
+  >({});
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [playerPlatform, setPlayerPlatform] = useState<PlayerPlatform>("desktop");
   const [externalPlayer, setExternalPlayer] = useState(true);
@@ -435,33 +438,45 @@ export default function Dashboard() {
     }
   };
 
-  const timelineSourceEntries = useMemo(() => {
-    const map = new Map<
-      string,
-      { name: string; category: FeedCategory; count: number }
-    >();
+  const sourcesByCategory = useMemo(() => {
+    const grouped: Record<FeedCategory, { name: string; count: number }[]> = {
+      github: [],
+      youtube: [],
+      huggingface: [],
+      website: [],
+      instagram: [],
+    };
+    const maps: Record<FeedCategory, Map<string, number>> = {
+      github: new Map(),
+      youtube: new Map(),
+      huggingface: new Map(),
+      website: new Map(),
+      instagram: new Map(),
+    };
     for (const f of feeds) {
-      if (f.enabled && (timelineCat === "all" || f.category === timelineCat)) {
-        map.set(f.name, { name: f.name, category: f.category, count: 0 });
+      if (f.enabled && f.category in maps) {
+        maps[f.category].set(f.name, 0);
       }
     }
     for (const item of items) {
-      if (timelineCat !== "all" && item.category !== timelineCat) continue;
-      const existing = map.get(item.source);
-      if (existing) {
-        existing.count += 1;
-      } else {
-        map.set(item.source, {
-          name: item.source,
-          category: item.category,
-          count: 1,
-        });
+      if (item.category in maps) {
+        maps[item.category].set(
+          item.source,
+          (maps[item.category].get(item.source) || 0) + 1
+        );
       }
     }
-    return Array.from(map.values()).sort((a, b) =>
-      a.name.localeCompare(b.name)
-    );
-  }, [feeds, items, timelineCat]);
+    for (const cat of CATEGORIES) {
+      grouped[cat] = Array.from(maps[cat].entries())
+        .map(([name, count]) => ({ name, count }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    }
+    return grouped;
+  }, [feeds, items]);
+
+  const toggleCatExpanded = (cat: FeedCategory) => {
+    setExpandedCats((prev) => ({ ...prev, [cat]: !prev[cat] }));
+  };
 
   const timelineCategoryCounts = useMemo(() => {
     const counts: Record<FeedCategory, number> = {
@@ -537,19 +552,13 @@ export default function Dashboard() {
     categoryInput === "github" ||
     (categoryInput === "auto" && urlInput.toLowerCase().includes("github.com"));
 
-  const timelineVisibleTotal = useMemo(
-    () =>
-      timelineCat === "all"
-        ? items.length
-        : timelineCategoryCounts[timelineCat] || 0,
-    [items.length, timelineCat, timelineCategoryCounts]
-  );
-
   const activeIndexSummary =
     tab === "timeline"
-      ? timelineSource === "all"
-        ? `All Sections (${timelineVisibleTotal})`
-        : timelineSource
+      ? timelineSource !== "all"
+        ? timelineSource
+        : timelineCat !== "all"
+          ? `${CATEGORY_META[timelineCat].label} (${timelineCategoryCounts[timelineCat]})`
+          : `All Sections (${items.length})`
       : sourcesCat === "all"
         ? `All Sections (${feeds.length})`
         : CATEGORY_META[sourcesCat].label;
@@ -654,24 +663,80 @@ export default function Dashboard() {
                 <div className="ledger-list">
                   <button
                     type="button"
-                    className={`ledger-btn ${timelineSource === "all" ? "ledger-btn-active" : ""}`}
-                    onClick={() => setTimelineSource("all")}
+                    className={`ledger-btn ${timelineCat === "all" && timelineSource === "all" ? "ledger-btn-active" : ""}`}
+                    onClick={() => {
+                      setTimelineCat("all");
+                      setTimelineSource("all");
+                    }}
                   >
                     <span className="ledger-name">All Sections</span>
-                    <span className="mono-count">{timelineVisibleTotal}</span>
+                    <span className="mono-count">{items.length}</span>
                   </button>
-                  {timelineSourceEntries.map((src) => (
-                    <button
-                      key={src.name}
-                      type="button"
-                      className={`ledger-btn ${timelineSource === src.name ? "ledger-btn-active" : ""}`}
-                      onClick={() => setTimelineSource(src.name)}
-                      title={src.name}
-                    >
-                      <span className="ledger-name">{src.name}</span>
-                      <span className="mono-count">{src.count}</span>
-                    </button>
-                  ))}
+                  {CATEGORIES.map((cat) => {
+                    const catSources = sourcesByCategory[cat];
+                    const isExpanded = Boolean(expandedCats[cat]);
+                    const isCatActive =
+                      timelineCat === cat && timelineSource === "all";
+                    return (
+                      <div key={cat} className="ledger-group">
+                        <div className="ledger-group-row">
+                          <button
+                            type="button"
+                            className={`ledger-btn ledger-group-main ${isCatActive ? "ledger-btn-active" : ""}`}
+                            onClick={() => {
+                              setTimelineCat(cat);
+                              setTimelineSource("all");
+                              if (catSources.length > 0) {
+                                setExpandedCats((prev) => ({
+                                  ...prev,
+                                  [cat]: true,
+                                }));
+                              }
+                            }}
+                          >
+                            <span className="ledger-name">
+                              {CATEGORY_META[cat].label}
+                            </span>
+                            <span className="mono-count">
+                              {timelineCategoryCounts[cat]}
+                            </span>
+                          </button>
+                          {catSources.length > 0 && (
+                            <button
+                              type="button"
+                              className="ledger-chevron-btn"
+                              aria-expanded={isExpanded}
+                              aria-label={`Toggle ${CATEGORY_META[cat].label} sources`}
+                              onClick={() => toggleCatExpanded(cat)}
+                            >
+                              <span aria-hidden="true">
+                                {isExpanded ? "▾" : "▸"}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                        {isExpanded && catSources.length > 0 && (
+                          <div className="ledger-sublist">
+                            {catSources.map((src) => (
+                              <button
+                                key={src.name}
+                                type="button"
+                                className={`ledger-btn ledger-sub-btn ${timelineSource === src.name ? "ledger-btn-active" : ""}`}
+                                onClick={() => {
+                                  setTimelineCat(cat);
+                                  setTimelineSource(src.name);
+                                }}
+                                title={src.name}
+                              >
+                                <span className="ledger-name">{src.name}</span>
+                                <span className="mono-count">{src.count}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="ledger-list">
