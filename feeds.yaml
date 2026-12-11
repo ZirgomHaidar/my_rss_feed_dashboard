@@ -4,6 +4,12 @@ max_items: 150
 per_feed_limit: 10
 exclude_shorts: true
 feeds:
+  - id: huggingface-hf-models-openbmb-wswc
+    name: HF Models - openbmb
+    category: huggingface
+    type: hf_models
+    url: https://huggingface.co/api/models?author=openbmb&sort=createdAt&direction=-1&limit=25
+    enabled: true
   - id: instagram-zachary-laid-bumu
     name: Zachary Laid
     category: instagram
