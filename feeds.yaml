@@ -148,9 +148,3 @@ feeds:
     type: rss
     url: https://www.youtube.com/feeds/videos.xml?channel_id=UCyU5wkjgQYGRB0hIHMwm2Sg
     enabled: true
-  - id: youtube-the-radbrad-kceg
-    name: The RadBrad
-    category: youtube
-    type: rss
-    url: https://www.youtube.com/feeds/videos.xml?channel_id=UCpqXJOEqGS-TCnazcHCo0rA
-    enabled: true
