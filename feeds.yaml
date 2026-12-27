@@ -118,12 +118,6 @@ feeds:
     type: rss
     url: https://www.youtube.com/feeds/videos.xml?channel_id=UCEcrRXW3oEYfUctetZTAWLw
     enabled: true
-  - id: youtube-cleo-abram-sija
-    name: Cleo Abram
-    category: youtube
-    type: rss
-    url: https://www.youtube.com/feeds/videos.xml?channel_id=UC415bOPUcGSamy543abLmRA
-    enabled: true
   - id: youtube-becca-farsace-048o
     name: Becca Farsace
     category: youtube
