@@ -65,14 +65,21 @@ function isYouTubeItem(item: TimelineItem): boolean {
 }
 
 type PlayerPlatform = "desktop" | "android" | "ios";
+type AndroidPlayer = "newpipe" | "mpv";
 
-function toExternalPlayerUrl(videoUrl: string, platform: PlayerPlatform): string {
+function toExternalPlayerUrl(
+  videoUrl: string,
+  platform: PlayerPlatform,
+  androidPlayer: AndroidPlayer = "newpipe"
+): string {
   if (platform === "android") {
     try {
       const parsed = new URL(videoUrl);
       const scheme = parsed.protocol.replace(":", "");
       const target = `${parsed.host}${parsed.pathname}${parsed.search}${parsed.hash}`;
-      return `intent://${target}#Intent;action=android.intent.action.VIEW;scheme=${scheme};package=org.schabi.newpipe;S.browser_fallback_url=${encodeURIComponent(videoUrl)};end`;
+      const pkg =
+        androidPlayer === "mpv" ? "is.xyz.mpv" : "org.schabi.newpipe";
+      return `intent://${target}#Intent;action=android.intent.action.VIEW;scheme=${scheme};package=${pkg};S.browser_fallback_url=${encodeURIComponent(videoUrl)};end`;
     } catch {
       return videoUrl;
     }
@@ -143,6 +150,7 @@ export default function Dashboard() {
   >({});
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [playerPlatform, setPlayerPlatform] = useState<PlayerPlatform>("desktop");
+  const [androidPlayer, setAndroidPlayer] = useState<AndroidPlayer>("newpipe");
   const [externalPlayer, setExternalPlayer] = useState(true);
   const [rebuilding, setRebuilding] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -171,6 +179,10 @@ export default function Dashboard() {
     try {
       const saved = localStorage.getItem("wire-external-player");
       if (saved === "false") setExternalPlayer(false);
+      const savedAndroidPlayer = localStorage.getItem("wire-android-player");
+      if (savedAndroidPlayer === "mpv" || savedAndroidPlayer === "newpipe") {
+        setAndroidPlayer(savedAndroidPlayer);
+      }
     } catch {
       // Ignore storage failures
     }
@@ -181,6 +193,16 @@ export default function Dashboard() {
     setExternalPlayer(next);
     try {
       localStorage.setItem("wire-external-player", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  };
+
+  const toggleAndroidPlayer = () => {
+    const next: AndroidPlayer = androidPlayer === "newpipe" ? "mpv" : "newpipe";
+    setAndroidPlayer(next);
+    try {
+      localStorage.setItem("wire-android-player", next);
     } catch {
       // Ignore storage failures
     }
@@ -1041,7 +1063,7 @@ export default function Dashboard() {
           isYouTubeItem(activeItem)
         ) {
           window.location.assign(
-            toExternalPlayerUrl(activeItem.link, playerPlatform)
+            toExternalPlayerUrl(activeItem.link, playerPlatform, androidPlayer)
           );
         } else {
           window.open(activeItem.link, "_blank", "noopener,noreferrer");
@@ -1051,7 +1073,7 @@ export default function Dashboard() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [tab, filteredItems, selectedId, readSet, externalPlayer, playerPlatform]);
+  }, [tab, filteredItems, selectedId, readSet, externalPlayer, playerPlatform, androidPlayer]);
 
   return (
     <div className="shell">
@@ -1403,7 +1425,8 @@ export default function Dashboard() {
                             data-dispatch-link="true"
                             href={toExternalPlayerUrl(
                               leadItem.link,
-                              playerPlatform
+                              playerPlatform,
+                              androidPlayer
                             )}
                           >
                             {leadItem.title}
@@ -1439,10 +1462,12 @@ export default function Dashboard() {
                               className="read-link newpipe-link"
                               href={toExternalPlayerUrl(
                                 leadItem.link,
-                                playerPlatform
+                                playerPlatform,
+                                androidPlayer
                               )}
                             >
-                              {playerPlatform === "android"
+                              {playerPlatform === "android" &&
+                              androidPlayer === "newpipe"
                                 ? "Open in NewPipe →"
                                 : "Play in MPV →"}
                             </a>
@@ -1509,7 +1534,8 @@ export default function Dashboard() {
                               {useExternal && (
                                 <>
                                   <span className="newpipe-tag">
-                                    {playerPlatform === "android"
+                                    {playerPlatform === "android" &&
+                                    androidPlayer === "newpipe"
                                       ? "NEWPIPE"
                                       : "MPV"}
                                   </span>
@@ -1544,7 +1570,8 @@ export default function Dashboard() {
                                     data-dispatch-link="true"
                                     href={toExternalPlayerUrl(
                                       item.link,
-                                      playerPlatform
+                                      playerPlatform,
+                                      androidPlayer
                                     )}
                                   >
                                     {item.title}
@@ -1635,12 +1662,16 @@ export default function Dashboard() {
                       <div>
                         <div className="settings-label">
                           {playerPlatform === "android"
-                            ? "YouTube → NewPipe"
+                            ? androidPlayer === "mpv"
+                              ? "YouTube → MPV"
+                              : "YouTube → NewPipe"
                             : "YouTube → MPV"}
                         </div>
                         <div className="settings-hint">
                           {playerPlatform === "android"
-                            ? "Open YouTube links directly in NewPipe on Android"
+                            ? androidPlayer === "mpv"
+                              ? "Open YouTube links directly in mpv-android"
+                              : "Open YouTube links directly in NewPipe on Android"
                             : "Open YouTube links directly in MPV player"}
                         </div>
                       </div>
@@ -1651,7 +1682,9 @@ export default function Dashboard() {
                         aria-checked={externalPlayer}
                         aria-label={
                           playerPlatform === "android"
-                            ? "Open YouTube videos in NewPipe"
+                            ? androidPlayer === "mpv"
+                              ? "Open YouTube videos in mpv-android"
+                              : "Open YouTube videos in NewPipe"
                             : "Open YouTube videos in MPV"
                         }
                         onClick={toggleExternalPlayer}
@@ -1659,6 +1692,30 @@ export default function Dashboard() {
                         <span className="switch-knob" />
                       </button>
                     </div>
+
+                    {playerPlatform === "android" && (
+                      <div className="settings-row">
+                        <div>
+                          <div className="settings-label">
+                            Android Player:{" "}
+                            {androidPlayer === "mpv" ? "MPV" : "NewPipe"}
+                          </div>
+                          <div className="settings-hint">
+                            Toggle external YouTube playback between NewPipe and
+                            mpv-android
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={toggleAndroidPlayer}
+                          aria-pressed={androidPlayer === "mpv"}
+                          aria-label={`Switch Android player to ${androidPlayer === "mpv" ? "NewPipe" : "MPV"}`}
+                        >
+                          {androidPlayer === "mpv" ? "Use NewPipe" : "Use MPV"}
+                        </button>
+                      </div>
+                    )}
 
                     <div className="settings-row">
                       <div>
