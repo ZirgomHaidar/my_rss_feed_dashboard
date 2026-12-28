@@ -79,7 +79,8 @@ function toExternalPlayerUrl(
       const target = `${parsed.host}${parsed.pathname}${parsed.search}${parsed.hash}`;
       const pkg =
         androidPlayer === "mpv" ? "is.xyz.mpv" : "org.schabi.newpipe";
-      return `intent://${target}#Intent;action=android.intent.action.VIEW;scheme=${scheme};package=${pkg};S.browser_fallback_url=${encodeURIComponent(videoUrl)};end`;
+      const typePart = androidPlayer === "mpv" ? "type=video/*;" : "";
+      return `intent://${target}#Intent;action=android.intent.action.VIEW;scheme=${scheme};${typePart}package=${pkg};S.browser_fallback_url=${encodeURIComponent(videoUrl)};end`;
     } catch {
       return videoUrl;
     }
