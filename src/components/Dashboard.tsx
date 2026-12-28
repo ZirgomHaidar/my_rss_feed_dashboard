@@ -78,7 +78,7 @@ function toExternalPlayerUrl(
       const scheme = parsed.protocol.replace(":", "");
       const target = `${parsed.host}${parsed.pathname}${parsed.search}${parsed.hash}`;
       const pkg =
-        androidPlayer === "mpv" ? "is.xyz.mpv" : "org.schabi.newpipe";
+        androidPlayer === "mpv" ? "app.gyrolet.mpvrx" : "org.schabi.newpipe";
       const typePart = androidPlayer === "mpv" ? "type=video/*;" : "";
       return `intent://${target}#Intent;action=android.intent.action.VIEW;scheme=${scheme};${typePart}package=${pkg};S.browser_fallback_url=${encodeURIComponent(videoUrl)};end`;
     } catch {
@@ -1467,9 +1467,10 @@ export default function Dashboard() {
                                 androidPlayer
                               )}
                             >
-                              {playerPlatform === "android" &&
-                              androidPlayer === "newpipe"
-                                ? "Open in NewPipe →"
+                              {playerPlatform === "android"
+                                ? androidPlayer === "newpipe"
+                                  ? "Open in NewPipe →"
+                                  : "Play in mpvRx →"
                                 : "Play in MPV →"}
                             </a>
                             <a
@@ -1535,9 +1536,10 @@ export default function Dashboard() {
                               {useExternal && (
                                 <>
                                   <span className="newpipe-tag">
-                                    {playerPlatform === "android" &&
-                                    androidPlayer === "newpipe"
-                                      ? "NEWPIPE"
+                                    {playerPlatform === "android"
+                                      ? androidPlayer === "newpipe"
+                                        ? "NEWPIPE"
+                                        : "MPVRX"
                                       : "MPV"}
                                   </span>
                                   <a
@@ -1664,14 +1666,14 @@ export default function Dashboard() {
                         <div className="settings-label">
                           {playerPlatform === "android"
                             ? androidPlayer === "mpv"
-                              ? "YouTube → MPV"
+                              ? "YouTube → mpvRx"
                               : "YouTube → NewPipe"
                             : "YouTube → MPV"}
                         </div>
                         <div className="settings-hint">
                           {playerPlatform === "android"
                             ? androidPlayer === "mpv"
-                              ? "Open YouTube links directly in mpv-android"
+                              ? "Open YouTube links directly in mpvRx"
                               : "Open YouTube links directly in NewPipe on Android"
                             : "Open YouTube links directly in MPV player"}
                         </div>
@@ -1684,7 +1686,7 @@ export default function Dashboard() {
                         aria-label={
                           playerPlatform === "android"
                             ? androidPlayer === "mpv"
-                              ? "Open YouTube videos in mpv-android"
+                              ? "Open YouTube videos in mpvRx"
                               : "Open YouTube videos in NewPipe"
                             : "Open YouTube videos in MPV"
                         }
@@ -1699,11 +1701,11 @@ export default function Dashboard() {
                         <div>
                           <div className="settings-label">
                             Android Player:{" "}
-                            {androidPlayer === "mpv" ? "MPV" : "NewPipe"}
+                            {androidPlayer === "mpv" ? "mpvRx" : "NewPipe"}
                           </div>
                           <div className="settings-hint">
                             Toggle external YouTube playback between NewPipe and
-                            mpv-android
+                            mpvRx
                           </div>
                         </div>
                         <button
@@ -1711,9 +1713,9 @@ export default function Dashboard() {
                           className="btn"
                           onClick={toggleAndroidPlayer}
                           aria-pressed={androidPlayer === "mpv"}
-                          aria-label={`Switch Android player to ${androidPlayer === "mpv" ? "NewPipe" : "MPV"}`}
+                          aria-label={`Switch Android player to ${androidPlayer === "mpv" ? "NewPipe" : "mpvRx"}`}
                         >
-                          {androidPlayer === "mpv" ? "Use NewPipe" : "Use MPV"}
+                          {androidPlayer === "mpv" ? "Use NewPipe" : "Use mpvRx"}
                         </button>
                       </div>
                     )}
