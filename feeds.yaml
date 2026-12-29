@@ -28,12 +28,6 @@ feeds:
     type: hf_models
     url: https://huggingface.co/api/models?author=openbmb&sort=createdAt&direction=-1&limit=25
     enabled: true
-  - id: instagram-zachary-laid-bumu
-    name: Zachary Laid
-    category: instagram
-    type: rss
-    url: https://rss.app/feeds/1RkzTrYnscYpVZyW.xml
-    enabled: true
   - id: youtube-mark-jivko-9d16
     name: Mark Jivko
     category: youtube
