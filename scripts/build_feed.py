@@ -61,20 +61,23 @@ def fetch_with_retries(
     headers: dict[str, str],
     timeout: int = TIMEOUT_SECONDS,
     retries: int = 2,
+    fallback_urls: list[str] | None = None,
 ) -> requests.Response:
+    candidates = [url] + (fallback_urls or [])
     last_exc: Exception | None = None
     for attempt in range(retries + 1):
+        target = candidates[attempt % len(candidates)]
         try:
-            resp = requests.get(url, headers=headers, timeout=timeout)
+            resp = requests.get(target, headers=headers, timeout=timeout)
             if resp.status_code in RETRY_STATUSES and attempt < retries:
-                time.sleep(1.5 * (attempt + 1))
+                time.sleep(min(4.0, 1.0 + 0.75 * attempt))
                 continue
             resp.raise_for_status()
             return resp
         except requests.RequestException as exc:
             last_exc = exc
             if attempt < retries:
-                time.sleep(1.5 * (attempt + 1))
+                time.sleep(min(4.0, 1.0 + 0.75 * attempt))
                 continue
             raise
     assert last_exc is not None
@@ -138,16 +141,28 @@ def fetch_rss_entries(feed: dict, exclude_shorts: bool = True) -> list[dict]:
 
     headers = dict(HEADERS)
     url_lower = url.lower()
+    fallback_urls: list[str] = []
+    retries = 2
     if "youtube.com" in url_lower or "youtu.be" in url_lower:
         headers["User-Agent"] = BROWSER_UA
         headers["Accept"] = (
             "application/atom+xml, application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8"
         )
+        retries = 5
+        if "channel_id=UC" in url:
+            fallback_urls.append(url.replace("channel_id=UC", "playlist_id=UU", 1))
+        time.sleep(0.4)
     elif "reddit.com" in url_lower:
         headers["User-Agent"] = "linux:the-wire-rss:v1.0 (by /u/wire-rss)"
         headers["Accept"] = "application/atom+xml, application/rss+xml, application/xml"
 
-    resp = fetch_with_retries(url, headers=headers, timeout=TIMEOUT_SECONDS)
+    resp = fetch_with_retries(
+        url,
+        headers=headers,
+        timeout=TIMEOUT_SECONDS,
+        retries=retries,
+        fallback_urls=fallback_urls,
+    )
     parsed = feedparser.parse(resp.content)
 
     items = []
