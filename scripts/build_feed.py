@@ -3,6 +3,7 @@
 import calendar
 import html
 import os
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urljoin
@@ -17,6 +18,11 @@ from feedgen.feed import FeedGenerator
 HEADERS = {
     "User-Agent": "UniversalRSSAggregator/1.0 (+https://github.com)"
 }
+BROWSER_UA = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+RETRY_STATUSES = {429, 502, 503, 504}
 TIMEOUT_SECONDS = 20
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FEEDS_PATH = ROOT_DIR / "feeds.yaml"
@@ -50,18 +56,98 @@ def extract_summary(entry) -> str:
     return str(entry.get("description", "") or "")
 
 
+def fetch_with_retries(
+    url: str,
+    headers: dict[str, str],
+    timeout: int = TIMEOUT_SECONDS,
+    retries: int = 2,
+) -> requests.Response:
+    last_exc: Exception | None = None
+    for attempt in range(retries + 1):
+        try:
+            resp = requests.get(url, headers=headers, timeout=timeout)
+            if resp.status_code in RETRY_STATUSES and attempt < retries:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            resp.raise_for_status()
+            return resp
+        except requests.RequestException as exc:
+            last_exc = exc
+            if attempt < retries:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise
+    assert last_exc is not None
+    raise last_exc
+
+
+def load_previous_items(site_url: str) -> dict[str, list[dict]]:
+    raw_xml: bytes | None = None
+    local_feed = PUBLIC_DIR / "feed.xml"
+    if local_feed.exists():
+        try:
+            raw_xml = local_feed.read_bytes()
+        except OSError:
+            raw_xml = None
+    elif site_url.startswith(("http://", "https://")) and "localhost" not in site_url:
+        try:
+            resp = requests.get(f"{site_url}/feed.xml", headers=HEADERS, timeout=15)
+            if resp.ok and resp.content:
+                raw_xml = resp.content
+        except requests.RequestException:
+            raw_xml = None
+
+    if not raw_xml:
+        return {}
+
+    parsed = feedparser.parse(raw_xml)
+    by_source: dict[str, list[dict]] = {}
+    for entry in parsed.entries:
+        source_name = ""
+        category = "website"
+        for tag in entry.get("tags", []):
+            term = str(tag.get("term") or "").strip()
+            if term.startswith("source:"):
+                source_name = term[len("source:") :].strip()
+            elif term:
+                category = term
+        if not source_name:
+            continue
+
+        link = (entry.get("link") or "").strip()
+        raw_title = html.unescape((entry.get("title") or "Untitled").strip())
+        guid = (entry.get("id") or link or f"{source_name}:{raw_title}").strip()
+        by_source.setdefault(source_name, []).append(
+            {
+                "id": guid,
+                "source": source_name,
+                "category": category,
+                "title": raw_title,
+                "link": link,
+                "summary": extract_summary(entry),
+                "published": parse_entry_date(entry),
+            }
+        )
+    return by_source
+
+
 def fetch_rss_entries(feed: dict, exclude_shorts: bool = True) -> list[dict]:
     url = feed["url"]
     source_name = feed["name"]
     category = feed.get("category", "website")
 
     headers = dict(HEADERS)
-    if "reddit.com" in url.lower():
+    url_lower = url.lower()
+    if "youtube.com" in url_lower or "youtu.be" in url_lower:
+        headers["User-Agent"] = BROWSER_UA
+        headers["Accept"] = (
+            "application/atom+xml, application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8"
+        )
+    elif "reddit.com" in url_lower:
         headers["User-Agent"] = "linux:the-wire-rss:v1.0 (by /u/wire-rss)"
         headers["Accept"] = "application/atom+xml, application/rss+xml, application/xml"
 
-    resp = requests.get(url, headers=headers, timeout=TIMEOUT_SECONDS)
-    resp.raise_for_status()
+    resp = fetch_with_retries(url, headers=headers, timeout=TIMEOUT_SECONDS)
     parsed = feedparser.parse(resp.content)
 
     items = []
@@ -198,6 +284,7 @@ def main() -> None:
     per_feed_limit = int(config.get("per_feed_limit", 10) or 0)
     exclude_shorts = config.get("exclude_shorts", True) is not False
 
+    previous_by_source = load_previous_items(site_url)
     all_items: list[dict] = []
     for feed in config.get("feeds", []):
         if not feed.get("enabled", True):
@@ -221,6 +308,15 @@ def main() -> None:
             all_items.extend(entries)
         except Exception as exc:
             print(f"WARN {name} ({feed.get('url')}): {exc}")
+            fallback = previous_by_source.get(name, [])
+            if exclude_shorts:
+                fallback = [it for it in fallback if "/shorts/" not in it["link"].lower()]
+            if fallback:
+                fallback.sort(key=lambda x: x["published"], reverse=True)
+                if per_feed_limit > 0:
+                    fallback = fallback[:per_feed_limit]
+                print(f"KEEP {name}: {len(fallback)} cached items from previous feed.xml")
+                all_items.extend(fallback)
 
     seen: set[str] = set()
     unique_items: list[dict] = []
